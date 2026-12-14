@@ -151,6 +151,7 @@ impl SimpleTokenCounter {
 /// Rate limiter class with token bucket and sliding window algorithms
 #[pyclass]
 pub struct SimpleRateLimiter {
+    limiter: rate_limiter::RateLimiter,
     default_key: String,
 }
 
@@ -169,9 +170,14 @@ impl SimpleRateLimiter {
             requests_per_hour: requests_per_minute * 60,
             burst_size,
         };
-        rate_limiter::set_rate_limit_config("default", config);
+        // Each instance owns its limiter, so creating another instance
+        // neither changes these limits nor resets this instance's counters.
+        let limiter = rate_limiter::RateLimiter::new();
+        let default_key = "default".to_string();
+        limiter.set_config(&default_key, config);
         Self {
-            default_key: "default".to_string(),
+            limiter,
+            default_key,
         }
     }
 
@@ -179,7 +185,7 @@ impl SimpleRateLimiter {
     #[pyo3(signature = (key=None))]
     fn check(&self, py: Python, key: Option<&str>) -> PyResult<PyObject> {
         let key = key.unwrap_or(&self.default_key);
-        let result = rate_limiter::check_rate_limit(key);
+        let result = self.limiter.check_rate_limit(key);
 
         let dict = PyDict::new(py);
         dict.set_item("allowed", result.allowed)?;
@@ -195,19 +201,19 @@ impl SimpleRateLimiter {
     #[pyo3(signature = (key=None))]
     fn is_allowed(&self, key: Option<&str>) -> bool {
         let key = key.unwrap_or(&self.default_key);
-        rate_limiter::check_rate_limit(key).allowed
+        self.limiter.check_rate_limit(key).allowed
     }
 
     /// Get remaining requests for a key
     #[pyo3(signature = (key=None))]
     fn get_remaining(&self, key: Option<&str>) -> u64 {
         let key = key.unwrap_or(&self.default_key);
-        rate_limiter::get_remaining_requests(key)
+        self.limiter.get_remaining_requests(key)
     }
 
-    /// Get statistics for all rate limiters
+    /// Get statistics for this limiter's keys
     fn get_stats(&self, py: Python) -> PyResult<PyObject> {
-        let stats = rate_limiter::get_rate_limit_stats();
+        let stats = self.limiter.get_stats();
         convert_hashmap_to_pydict(py, stats)
     }
 }
