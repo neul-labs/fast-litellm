@@ -47,22 +47,36 @@ impl TokenBucket {
     }
 
     pub fn try_consume(&self, tokens: u64) -> bool {
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_millis() as u64;
+        self.try_consume_at(current_time_ms(), tokens)
+    }
 
+    /// Tokens earned over `time_passed` ms, and the ms those tokens used up.
+    ///
+    /// Time that does not add up to a whole token is not used, so the caller
+    /// keeps it for the next refill instead of dropping it.
+    fn refill(&self, time_passed: u64) -> (u64, u64) {
+        if self.refill_rate == 0 {
+            return (0, 0);
+        }
+        let rate = u128::from(self.refill_rate);
+        let tokens_to_add = u128::from(time_passed) * rate / 1000;
+        // Rounded up to whole ms so the bucket never refills faster than
+        // refill_rate; it is at most time_passed because tokens_to_add was
+        // rounded down.
+        let time_used = (tokens_to_add * 1000 + rate - 1) / rate;
+        (
+            u64::try_from(tokens_to_add).unwrap_or(u64::MAX),
+            u64::try_from(time_used).unwrap_or(time_passed),
+        )
+    }
+
+    fn try_consume_at(&self, now: u64, tokens: u64) -> bool {
         loop {
             let current_tokens = self.tokens.load(Ordering::Relaxed);
             let last_refill = self.last_refill.load(Ordering::Relaxed);
             let time_passed = now.saturating_sub(last_refill);
 
-            // Calculate refill amount
-            let tokens_to_add = if time_passed >= 1000 {
-                (time_passed / 1000) * self.refill_rate
-            } else {
-                0
-            };
+            let (tokens_to_add, time_used) = self.refill(time_passed);
 
             let available = current_tokens.saturating_add(tokens_to_add);
             if available < tokens {
@@ -79,9 +93,11 @@ impl TokenBucket {
                 Ordering::Acquire,
             ) {
                 Ok(_) => {
-                    // Successfully consumed tokens, update last_refill if we added tokens
+                    // Successfully consumed tokens. Advance last_refill only by
+                    // the time the added tokens used, keeping the remainder.
                     if tokens_to_add > 0 {
-                        self.last_refill.store(now, Ordering::Relaxed);
+                        self.last_refill
+                            .store(last_refill.saturating_add(time_used), Ordering::Relaxed);
                     }
                     return true;
                 }
@@ -94,22 +110,27 @@ impl TokenBucket {
     }
 
     pub fn available_tokens(&self) -> u64 {
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_millis() as u64;
+        self.available_tokens_at(current_time_ms())
+    }
 
+    fn available_tokens_at(&self, now: u64) -> u64 {
         let current_tokens = self.tokens.load(Ordering::Relaxed);
         let last_refill = self.last_refill.load(Ordering::Relaxed);
-        let time_passed = now.saturating_sub(last_refill);
+        let (tokens_to_add, _) = self.refill(now.saturating_sub(last_refill));
 
-        if time_passed >= 1000 {
-            let tokens_to_add = (time_passed / 1000) * self.refill_rate;
+        if tokens_to_add > 0 {
             std::cmp::min(current_tokens.saturating_add(tokens_to_add), self.capacity)
         } else {
             current_tokens
         }
     }
+}
+
+fn current_time_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64
 }
 
 #[derive(Debug)]
@@ -356,4 +377,59 @@ pub fn get_remaining_requests(key: &str) -> u64 {
 
 pub fn get_rate_limit_stats() -> HashMap<String, serde_json::Value> {
     RATE_LIMITER.get_stats()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn empty_bucket(capacity: u64, refill_rate: u64) -> TokenBucket {
+        let bucket = TokenBucket::new(capacity, refill_rate);
+        bucket.tokens.store(0, Ordering::Relaxed);
+        bucket.last_refill.store(0, Ordering::Relaxed);
+        bucket
+    }
+
+    #[test]
+    fn sub_second_remainder_carries_over() {
+        // 10 tokens/s, one request every 1.5 s: after 6 s the bucket has
+        // earned 60 tokens, not 4 * 10 = 40.
+        let bucket = empty_bucket(1_000, 10);
+        for now in [1_500, 3_000, 4_500, 6_000] {
+            assert!(bucket.try_consume_at(now, 1));
+        }
+        assert_eq!(bucket.available_tokens_at(6_000), 60 - 4);
+    }
+
+    #[test]
+    fn partial_second_polls_still_refill() {
+        // 4 tokens/s, polled every 300 ms. Each poll is under a second after
+        // the previous refill, which used to add nothing; now every poll
+        // gets a token and the 3 s total of 12 tokens is kept.
+        let bucket = empty_bucket(1_000, 4);
+        for now in (300..=3_000).step_by(300) {
+            assert!(bucket.try_consume_at(now, 1), "no token at {now} ms");
+        }
+        assert_eq!(bucket.available_tokens_at(3_000), 12 - 10);
+    }
+
+    #[test]
+    fn available_tokens_counts_partial_seconds() {
+        let bucket = empty_bucket(1_000, 10);
+        assert_eq!(bucket.available_tokens_at(450), 4);
+        assert_eq!(bucket.available_tokens_at(999), 9);
+    }
+
+    #[test]
+    fn available_tokens_is_capped_at_capacity() {
+        let bucket = empty_bucket(5, 10);
+        assert_eq!(bucket.available_tokens_at(60_000), 5);
+    }
+
+    #[test]
+    fn zero_refill_rate_never_refills() {
+        let bucket = empty_bucket(5, 0);
+        assert!(!bucket.try_consume_at(10_000, 1));
+        assert_eq!(bucket.available_tokens_at(10_000), 0);
+    }
 }
