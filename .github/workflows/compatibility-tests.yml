@@ -27,7 +27,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # macOS runners are scarce for this org and PR runs sit queued or get
+        # cancelled, so macOS runs on pushes, schedules and manual runs only.
+        os: ${{ github.event_name == 'pull_request' && fromJSON('["ubuntu-latest", "windows-latest"]') || fromJSON('["ubuntu-latest", "windows-latest", "macos-latest"]') }}
         python-version: ['3.9', '3.10', '3.11', '3.12', '3.13']
 
     steps:
