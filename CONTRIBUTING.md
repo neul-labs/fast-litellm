@@ -65,3 +65,13 @@ Open an issue tagged `question` if you're unsure about:
 - Whether a feature is planned
 
 Reaching the maintainer privately: **me@dipankar.name**.
+
+## Finding work and getting help
+
+- All open work is on the Neul Labs roadmap board: https://github.com/orgs/neul-labs/projects/1. Each item has a priority (P0 is most urgent) and a size (S is under two hours, M about a day, L several days).
+- `good first issue` marks small, self-contained work. `help wanted` means the maintainers would welcome a contribution. `agent-ready` issues name the files involved and have "Done when" criteria, so they suit a coding agent.
+- Comment on an issue to claim it before you start, and link it from your pull request.
+- Build, test and lint commands for this repository are in `CLAUDE.md`.
+- Ask questions in the Q&A category of this repository's [Discussions](https://github.com/neul-labs/fast-litellm/discussions).
+- The organization-wide [contributing guide](https://github.com/neul-labs/.github/blob/main/CONTRIBUTING.md) and [code of conduct](https://github.com/neul-labs/.github/blob/main/CODE_OF_CONDUCT.md) also apply.
+- If you'd like ongoing guidance while you contribute, see the [Open Source Mentorship Programme](https://github.com/orgs/neul-labs/discussions/1).
