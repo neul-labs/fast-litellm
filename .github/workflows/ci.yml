@@ -115,6 +115,9 @@ jobs:
     - name: Lint Rust code
       run: cargo clippy --all-targets --all-features -- -D warnings
 
+    - name: Run Rust unit tests
+      run: cargo test
+
   security:
     runs-on: ubuntu-latest
     timeout-minutes: 30
