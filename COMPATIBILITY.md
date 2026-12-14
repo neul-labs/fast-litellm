@@ -1,12 +1,12 @@
 # Compatibility Report
 
-Generated: 2026-12-14 15:00:29 UTC
+Generated: 2026-12-14 23:06:35 UTC
 
 ## Test Matrix Results
 
 | Platform | Python Versions | Fast LiteLLM | LiteLLM | Rust | Tests | Status |
 |----------|-----------------|--------------|---------|------|-------|--------|
-| Linux | 3.11.18 | 0.1.10 | 1.83.14 | ✅ | N/A | ✅ Pass |
+| Linux | 3.11.18 | 0.1.10 | 1.113.4 | ✅ | N/A | ✅ Pass |
 
 ## Platform Summary
 
@@ -24,4 +24,4 @@ Generated: 2026-12-14 15:00:29 UTC
 ## Tested Versions
 
 - **Fast LiteLLM**: 0.1.10
-- **LiteLLM**: 1.83.14
+- **LiteLLM**: 1.113.4
