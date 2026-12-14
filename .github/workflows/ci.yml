@@ -84,8 +84,13 @@ jobs:
       with:
         version: "latest"
 
+    # Install a pinned Python before the Rust steps. Without it, PyO3's build
+    # script finds the runner's system Python (3.14), which PyO3 0.24 rejects.
     - name: Set up Python
-      run: uv python install 3.11
+      id: setup-python
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.11"
 
     - name: Set up Rust
       uses: dtolnay/rust-toolchain@stable
@@ -113,6 +118,8 @@ jobs:
       run: cargo fmt --all -- --check
 
     - name: Lint Rust code
+      env:
+        PYO3_PYTHON: ${{ steps.setup-python.outputs.python-path }}
       run: cargo clippy --all-targets --all-features -- -D warnings
 
   security:
