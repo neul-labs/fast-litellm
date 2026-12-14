@@ -5,7 +5,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python Versions](https://img.shields.io/pypi/pyversions/fast-litellm.svg)](https://pypi.org/project/fast-litellm/)
 
-**Drop-in Rust acceleration for [LiteLLM](https://github.com/BerriAI/litellm).** High-performance improvements for connection pooling, rate limiting, and memory-intensive workloads — with zero code changes.
+**Rust acceleration for [LiteLLM](https://github.com/BerriAI/litellm).** Lock-free connection pooling, rate limiting and token counting built in Rust with PyO3, plus import-time patching of LiteLLM's token counter and router.
 
 **Links:** [Website](https://fast-litellm.neullabs.com) · [Docs](https://docs.neullabs.com/fast-litellm) · [GitHub](https://github.com/neul-labs/fast-litellm)
 
@@ -13,13 +13,14 @@
 
 Fast LiteLLM is a drop-in Rust acceleration layer for LiteLLM that provides targeted performance improvements where it matters most:
 
-- **3.2x faster** connection pooling with DashMap lock-free data structures
-- **1.6x faster** rate limiting with atomic operations
-- **1.5-1.7x faster** token counting for large texts
-- **42x more memory efficient** for high-cardinality rate limiting (1000+ unique keys)
+- **3.2x faster** connection-pool lookups with DashMap lock-free data structures
+- **1.6x faster** rate-limit checks with atomic operations
+- **1.7x faster** token counting for large texts (100 x 1,000-character batch, direct API)
 - **Lock-free concurrent access** using DashMap for thread-safe operations
 
-Built with PyO3 and Rust, it seamlessly integrates with existing LiteLLM code with zero configuration required. Performance gains are most significant in connection pooling, rate limiting, and memory-intensive workloads.
+These figures come from micro-benchmarks against equivalent thread-safe Python implementations (see [Performance Benchmarks](#performance-benchmarks)). Built with PyO3 and Rust, it installs alongside existing LiteLLM code with zero configuration required.
+
+> **Status:** Importing `fast_litellm` patches LiteLLM's `token_counter` and `Router` (tested with LiteLLM 1.83). The Rust rate limiter and connection pool are not yet wired into LiteLLM's own code paths; use them directly through the `fast_litellm` API ([#9](https://github.com/neul-labs/fast-litellm/issues/9)). The patched `token_counter` does not yet match LiteLLM's counts for message overhead, tools and images ([#11](https://github.com/neul-labs/fast-litellm/issues/11)).
 
 ## Installation
 
@@ -31,28 +32,20 @@ uv add fast-litellm
 pip install fast-litellm
 ```
 
-### Rust crate
-
-`fast-litellm` is also published to [crates.io](https://crates.io/crates/fast-litellm) as the PyO3 extension module that powers the Python wheel. The Python package above is the intended interface for most users. To build against the Rust crate directly:
-
-```bash
-cargo add fast-litellm
-```
-
 ## Quick Start
 
 ```python
 import fast_litellm  # Automatically accelerates LiteLLM
 import litellm
 
-# All LiteLLM operations now use Rust acceleration where available
+# LiteLLM's token_counter and Router are now patched with Rust implementations
 response = litellm.completion(
     model="gpt-3.5-turbo",
     messages=[{"role": "user", "content": "Hello!"}]
 )
 ```
 
-That's it! Just import `fast_litellm` before `litellm` and acceleration is automatically applied.
+That's it! Just import `fast_litellm` before `litellm` and the supported patches are applied automatically. The rate limiter and connection pool are standalone APIs; see the [API Reference](docs/api.md).
 
 ## Architecture
 
@@ -87,29 +80,31 @@ The acceleration uses PyO3 to create Python extensions from Rust code:
 
 ## Performance Benchmarks
 
-Benchmarks comparing production-grade Python implementations (with thread-safety) vs Rust:
+Micro-benchmarks comparing the Rust components with equivalent thread-safe Python implementations written for the benchmark (not LiteLLM's own code). Generated 2025-12-10 with fast-litellm 0.1.0 and LiteLLM 1.80.0; a re-run against current releases, including memory measured by RSS, is tracked in [#10](https://github.com/neul-labs/fast-litellm/issues/10).
 
-| Component | Speedup | Memory | Best For |
-|-----------|---------|--------|----------|
-| **Connection Pool** | **3.2x faster** | Same | HTTP connection management |
-| **Rate Limiting** | **1.6x faster** | Same | Request throttling, quota management |
-| **Large Text Tokenization** | **1.5-1.7x faster** | Same | Processing long documents |
-| **High-Cardinality Rate Limits** | **1.2x faster** | **42x less memory** | Many unique API keys/users |
-| Concurrent Connection Pool | **1.2x faster** | Same | Multi-threaded workloads |
-| Small Text Tokenization | 0.5x (Python faster) | Same | Short messages (FFI overhead) |
-| Routing | 0.4x (Python faster) | Same | Model selection (FFI overhead) |
+| Component | Speedup | Best For |
+|-----------|---------|----------|
+| **Connection Pool** | **3.2x faster** | HTTP connection management |
+| **Rate Limiting** | **1.6x faster** | Request throttling, quota management |
+| **Large Text Tokenization** | **1.7x faster** | Processing long documents |
+| **High-Cardinality Rate Limits** | **1.1x faster** | Many unique API keys/users |
+| Concurrent Connection Pool | **1.2x faster** | Multi-threaded workloads |
+| Concurrent Rate Limiting (8 threads) | 0.7x (Python faster) | Multi-threaded request throttling |
+| Token Counting (patched `token_counter`) | 0.5x (Python faster) | Use the direct API for large texts |
+| Routing | 0.4x (Python faster) | Model selection (FFI overhead) |
+| Concurrent Routing (8 threads) | 0.6x (Python faster) | Model selection (FFI overhead) |
 
 ### Key Insights
 
 ✅ **Use Rust acceleration for:**
 - Connection pooling (3x+ speedup)
-- Rate limiting (1.5x+ speedup)
+- Rate limiting (1.5x+ speedup, single-threaded)
 - Large text token counting (1.5x+ speedup)
-- High-cardinality workloads (40x+ memory savings)
 
 ⚠️ **Python may be faster for:**
 - Small text token counting (FFI overhead dominates)
 - Routing with complex Python objects
+- Concurrent rate limiting
 
 Run benchmarks yourself:
 ```bash
@@ -164,7 +159,7 @@ See the configuration section in [CLAUDE.md](CLAUDE.md) for more options.
 |-----------|-------------------|
 | **Python** | 3.8, 3.9, 3.10, 3.11, 3.12, 3.13 |
 | **Platforms** | Linux (x86_64, aarch64), macOS (x86_64, ARM64), Windows (x86_64) |
-| **LiteLLM** | Latest stable release |
+| **LiteLLM** | 1.83 (last tested: 1.83.14) |
 | **PyO3** | 0.24+ |
 
 Rust is **not** required for installation - prebuilt wheels are available for all major platforms.
@@ -256,7 +251,7 @@ Fast LiteLLM is part of the Neul Labs accelerators family. Explore the rest of t
 
 | Project | What it does |
 |---------|--------------|
-| [fast-langgraph](https://fast-langgraph.neullabs.com) | Rust accelerators for LangGraph — up to 700x faster checkpoints. |
+| [fast-langgraph](https://fast-langgraph.neullabs.com) | Rust accelerators for LangGraph — Rust-backed checkpointing, state updates and caching. |
 | [fast-crewai](https://fast-crewai.neullabs.com) | Drop-in Rust acceleration for CrewAI. |
-| [fast-axolotl](https://fast-axolotl.neullabs.com) | Rust extensions for Axolotl fine-tuning — no OOM on large datasets. |
+| [fast-axolotl](https://fast-axolotl.neullabs.com) | Rust extensions for Axolotl fine-tuning — streaming data loading, hashing and packing. |
 | [fastagentic](https://fastagentic.neullabs.com) | Build agents with any framework; ship them with FastAgentic. |
