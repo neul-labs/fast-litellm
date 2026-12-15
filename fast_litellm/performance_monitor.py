@@ -13,7 +13,6 @@ import threading
 from collections import defaultdict, deque
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
-from functools import min
 from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger(__name__)
