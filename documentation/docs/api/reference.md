@@ -475,6 +475,6 @@ class AdvancedRouter:
 | `FAST_LITELLM_RUST_ROUTING` | `true` | Enable Rust routing |
 | `FAST_LITELLM_RUST_TOKEN_COUNTING` | `true` | Enable Rust token counting |
 | `FAST_LITELLM_RUST_RATE_LIMITING` | `true` | Enable Rust rate limiting |
-| `FAST_LITELLM_RUST_CONNECTION_POOL` | `true` | Enable Rust connection pool |
+| `FAST_LITELLM_RUST_CONNECTION_POOLING` | `true` | Enable Rust connection pool |
 | `FAST_LITELLM_FEATURE_CONFIG` | - | Path to feature config file |
 | `FAST_LITELLM_BATCH_TOKEN_COUNTING` | `true` | Enable batch token counting |

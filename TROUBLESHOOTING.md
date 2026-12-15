@@ -136,25 +136,31 @@ print(stats)
 
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `LITELLM_RUST_DISABLE_ALL` | Disable all Rust acceleration | `false` |
-| `LITELLM_RUST_ROUTING` | Control routing feature | `enabled` |
-| `LITELLM_RUST_TOKEN_COUNTING` | Control token counting | `enabled` |
-| `LITELLM_RUST_RATE_LIMITING` | Control rate limiting | `enabled` |
-| `LITELLM_RUST_CONNECTION_POOLING` | Control connection pooling | `enabled` |
+| `FAST_LITELLM_ENABLED` | Set to `false` to disable all Rust acceleration | `true` |
+| `FAST_LITELLM_RUST_ROUTING` | Control routing feature | `enabled` |
+| `FAST_LITELLM_RUST_TOKEN_COUNTING` | Control token counting | `enabled` |
+| `FAST_LITELLM_RUST_RATE_LIMITING` | Control rate limiting | `enabled` |
+| `FAST_LITELLM_RUST_CONNECTION_POOLING` | Control connection pooling | `enabled` |
+| `FAST_LITELLM_FEATURE_CONFIG` | Path to a JSON feature flag config file | None |
 | `LITELLM_ROLLOUT_SECRET` | Secret for consistent rollout hashing | None |
+
+The older `LITELLM_RUST_*` names (for example `LITELLM_RUST_DISABLE_ALL=true`
+or `LITELLM_RUST_RUST_ROUTING`) are still read as deprecated aliases. When both
+are set, the `FAST_LITELLM_*` variable wins, and a one-time deprecation warning
+is logged when only the old name is used.
 
 ### Feature Flag Syntax
 
 ```bash
 # Enable/disable
-export LITELLM_RUST_ROUTING=enabled
-export LITELLM_RUST_ROUTING=disabled
+export FAST_LITELLM_RUST_ROUTING=enabled
+export FAST_LITELLM_RUST_ROUTING=disabled
 
 # Canary deployment (5% of requests)
-export LITELLM_RUST_ROUTING=canary:5
+export FAST_LITELLM_RUST_ROUTING=canary:5
 
 # Gradual rollout (50% of requests)
-export LITELLM_RUST_ROUTING=rollout:50
+export FAST_LITELLM_RUST_ROUTING=rollout:50
 ```
 
 ## Diagnostics

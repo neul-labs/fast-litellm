@@ -20,7 +20,7 @@ Enable or disable specific features:
 export FAST_LITELLM_RUST_ROUTING=false
 export FAST_LITELLM_RUST_TOKEN_COUNTING=false
 export FAST_LITELLM_RUST_RATE_LIMITING=false
-export FAST_LITELLM_RUST_CONNECTION_POOL=false
+export FAST_LITELLM_RUST_CONNECTION_POOLING=false
 ```
 
 ### Gradual Rollout

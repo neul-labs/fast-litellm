@@ -17,6 +17,33 @@ from typing import Any, Dict, Optional, Set
 
 logger = logging.getLogger(__name__)
 
+ENV_PREFIX = "FAST_LITELLM_"
+LEGACY_ENV_PREFIX = "LITELLM_RUST_"
+_warned_legacy_env: Set[str] = set()
+
+
+def get_env(name: str, legacy_name: Optional[str] = None) -> Optional[str]:
+    """Read ``FAST_LITELLM_<name>``, falling back to the legacy variable.
+
+    ``legacy_name`` defaults to ``LITELLM_RUST_<name>``; pass ``""`` for a
+    variable that has no legacy name. When only the legacy
+    variable is set, its value is used and a deprecation warning is logged once
+    per variable.
+    """
+    value = os.environ.get(ENV_PREFIX + name)
+    if value is not None:
+        return value
+    legacy_key = LEGACY_ENV_PREFIX + name if legacy_name is None else legacy_name
+    if not legacy_key:
+        return None
+    value = os.environ.get(legacy_key)
+    if value is not None and legacy_key not in _warned_legacy_env:
+        _warned_legacy_env.add(legacy_key)
+        logger.warning(
+            "%s is deprecated; use %s instead", legacy_key, ENV_PREFIX + name
+        )
+    return value
+
 
 class FeatureState(Enum):
     """States for feature flags."""
@@ -128,7 +155,7 @@ class FeatureFlagManager:
         self._load_env_overrides()
 
         # Load from config file if available
-        config_file = os.environ.get("LITELLM_RUST_FEATURE_CONFIG")
+        config_file = get_env("FEATURE_CONFIG")
         if config_file and os.path.exists(config_file):
             self._load_config_file(config_file)
 
@@ -136,7 +163,11 @@ class FeatureFlagManager:
         """Load feature flag overrides from environment variables."""
 
         # Global enable/disable
-        if os.environ.get("LITELLM_RUST_DISABLE_ALL") == "true":
+        enabled = get_env("ENABLED", legacy_name="")
+        disable_all = get_env("DISABLE_ALL")
+        if (enabled is not None and enabled.lower() in ("false", "0", "disabled")) or (
+            disable_all is not None and disable_all.lower() == "true"
+        ):
             with self._lock:
                 for feature in self._features.values():
                     feature.state = FeatureState.DISABLED
@@ -144,8 +175,8 @@ class FeatureFlagManager:
 
         # Individual feature overrides
         for feature_name in self._features:
-            env_key = f"LITELLM_RUST_{feature_name.upper()}"
-            env_value = os.environ.get(env_key)
+            env_key = f"{ENV_PREFIX}{feature_name.upper()}"
+            env_value = get_env(feature_name.upper())
 
             if env_value:
                 try:
@@ -164,7 +195,7 @@ class FeatureFlagManager:
                         percentage = float(env_value.split(":")[1])
                         percentage = min(max(percentage, 0.0), 100.0)  # Validate bounds
                     else:
-                        continue
+                        raise ValueError(env_value)
 
                     with self._lock:
                         if feature_name in self._features:

@@ -16,6 +16,8 @@ from datetime import datetime, timedelta
 from functools import min
 from typing import Any, Dict, List, Optional
 
+from .feature_flags import get_env
+
 logger = logging.getLogger(__name__)
 
 
@@ -288,7 +290,7 @@ class PerformanceMonitor:
         )
 
         # Write to alert file if configured
-        alert_file = os.environ.get("LITELLM_RUST_ALERT_FILE")
+        alert_file = get_env("ALERT_FILE")
         if alert_file:
             try:
                 # Validate path to prevent path traversal
