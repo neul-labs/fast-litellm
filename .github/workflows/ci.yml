@@ -77,6 +77,8 @@ jobs:
 
   lint:
     runs-on: ubuntu-latest
+    env:
+      PYO3_PYTHON: ${{ github.workspace }}/.venv/bin/python
     timeout-minutes: 30
     steps:
     - uses: actions/checkout@v4
@@ -123,6 +125,9 @@ jobs:
       env:
         PYO3_PYTHON: ${{ steps.setup-python.outputs.python-path }}
       run: cargo clippy --all-targets --all-features -- -D warnings
+
+    - name: Run Rust unit tests
+      run: cargo test
 
   security:
     runs-on: ubuntu-latest
