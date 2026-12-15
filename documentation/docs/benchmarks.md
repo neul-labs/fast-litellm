@@ -194,7 +194,7 @@ for rec in recommendations:
 export FAST_LITELLM_RUST_ROUTING=false
 
 # Keep features where Rust excels
-export FAST_LITELLM_RUST_CONNECTION_POOL=true
+export FAST_LITELLM_RUST_CONNECTION_POOLING=true
 export FAST_LITELLM_RUST_RATE_LIMITING=true
 ```
 
