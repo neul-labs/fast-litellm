@@ -58,7 +58,7 @@ Create a JSON configuration file for complex setups:
         "burst_size": 10
       }
     },
-    "rust_connection_pool": {
+    "rust_connection_pooling": {
       "enabled": true,
       "rollout_percentage": 100,
       "config": {
@@ -258,7 +258,7 @@ fast_litellm.reset_errors("rust_routing")
       "enabled": true,
       "rollout_percentage": 100
     },
-    "rust_connection_pool": {
+    "rust_connection_pooling": {
       "enabled": true,
       "rollout_percentage": 100
     }

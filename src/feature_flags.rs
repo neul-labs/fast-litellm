@@ -100,17 +100,17 @@ impl FeatureFlagManager {
             flags: DashMap::new(),
         };
 
-        // Initialize default feature flags
-        manager.add_flag(
-            "rust_routing".to_string(),
-            FeatureState::GradualRollout { percentage: 10 },
-        );
+        // Initialize default feature flags (kept in sync with fast_litellm/feature_flags.py)
+        manager.add_flag("rust_routing".to_string(), FeatureState::Enabled);
         manager.add_flag("rust_token_counting".to_string(), FeatureState::Enabled);
+        manager.add_flag("rust_rate_limiting".to_string(), FeatureState::Enabled);
         manager.add_flag(
-            "rust_rate_limiting".to_string(),
-            FeatureState::GradualRollout { percentage: 25 },
+            "rust_connection_pooling".to_string(),
+            FeatureState::GradualRollout { percentage: 50 },
         );
-        manager.add_flag("rust_connection_pool".to_string(), FeatureState::Canary);
+        manager.add_flag("batch_token_counting".to_string(), FeatureState::Canary);
+        manager.add_flag("async_routing".to_string(), FeatureState::Shadow);
+        manager.add_flag("performance_monitoring".to_string(), FeatureState::Enabled);
 
         manager
     }
@@ -213,4 +213,27 @@ pub fn reset_feature_errors(feature_name: Option<&str>) {
 
 pub fn get_all_feature_status() -> HashMap<String, serde_json::Value> {
     FEATURE_MANAGER.get_status()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_default_feature_names_match_python() {
+        let manager = FeatureFlagManager::new();
+        let status = manager.get_status();
+        for name in [
+            "rust_routing",
+            "rust_token_counting",
+            "rust_rate_limiting",
+            "rust_connection_pooling",
+            "batch_token_counting",
+            "async_routing",
+            "performance_monitoring",
+        ] {
+            assert!(status.contains_key(name), "missing feature: {name}");
+        }
+        assert!(!status.contains_key("rust_connection_pool"));
+    }
 }

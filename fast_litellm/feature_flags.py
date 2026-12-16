@@ -408,25 +408,16 @@ class FeatureFlagManager:
         """Get the current status of all feature flags."""
         with self._lock:
             return {
-                "features": {
-                    name: {
-                        "state": feature.state.value,
-                        "rollout_percentage": feature.rollout_percentage,
-                        "error_count": self._error_counts.get(name, 0),
-                        "avg_performance_ms": self._performance_metrics.get(name, 0.0),
-                        "dependencies": list(feature.dependencies),
-                    }
-                    for name, feature in self._features.items()
-                },
-                "global_status": {
-                    "total_features": len(self._features),
-                    "enabled_features": sum(
-                        1
-                        for f in self._features.values()
-                        if f.state != FeatureState.DISABLED
-                    ),
-                    "error_count": sum(self._error_counts.values()),
-                },
+                name: {
+                    "enabled": feature.state != FeatureState.DISABLED,
+                    "state": feature.state.value,
+                    "rollout_percentage": feature.rollout_percentage,
+                    "error_count": self._error_counts.get(name, 0),
+                    "error_threshold": feature.error_threshold,
+                    "avg_performance_ms": self._performance_metrics.get(name, 0.0),
+                    "dependencies": sorted(feature.dependencies),
+                }
+                for name, feature in self._features.items()
             }
 
     def reset_errors(self, feature_name: Optional[str] = None):

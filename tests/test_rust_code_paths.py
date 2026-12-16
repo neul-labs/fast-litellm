@@ -165,7 +165,7 @@ class TestFeatureFlags:
             "rust_routing",
             "rust_token_counting",
             "rust_rate_limiting",
-            "rust_connection_pool",
+            "rust_connection_pooling",
         ]
 
         for feature in features:

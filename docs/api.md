@@ -63,7 +63,14 @@ enabled = fast_litellm.is_enabled("rust_routing", "request_123")
 ```
 
 **Parameters**:
-- `feature_name` (str): Name of the feature (`rust_routing`, `rust_token_counting`, `rust_rate_limiting`, `rust_connection_pooling`)
+- `feature_name` (str): Name of the feature. Built-in features and their defaults:
+  - `rust_routing`: `enabled` (100%)
+  - `rust_token_counting`: `enabled` (100%)
+  - `rust_rate_limiting`: `enabled` (90%)
+  - `rust_connection_pooling`: `gradual_rollout` (50%)
+  - `batch_token_counting`: `canary` (10%, depends on `rust_token_counting`)
+  - `async_routing`: `shadow` (5%, depends on `rust_routing`)
+  - `performance_monitoring`: `enabled` (100%)
 - `request_id` (str, optional): Request ID for consistent rollout
 
 **Returns**: `bool` - True if feature is enabled

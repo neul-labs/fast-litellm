@@ -132,10 +132,13 @@ Get status of all features.
 **Returns:**
 ```python
 {
-    "rust_routing": {"enabled": True, "errors": 0, "rollout_percentage": 100},
-    "rust_token_counting": {"enabled": True, "errors": 0, "rollout_percentage": 100},
-    "rust_rate_limiting": {"enabled": True, "errors": 0, "rollout_percentage": 100},
-    "rust_connection_pool": {"enabled": True, "errors": 0, "rollout_percentage": 100}
+    "rust_routing": {"enabled": True, "state": "enabled", "rollout_percentage": 100.0, "error_count": 0, ...},
+    "rust_token_counting": {"enabled": True, "state": "enabled", "rollout_percentage": 100.0, "error_count": 0, ...},
+    "rust_rate_limiting": {"enabled": True, "state": "enabled", "rollout_percentage": 90.0, "error_count": 0, ...},
+    "rust_connection_pooling": {"enabled": True, "state": "gradual_rollout", "rollout_percentage": 50.0, "error_count": 0, ...},
+    "batch_token_counting": {"enabled": True, "state": "canary", "rollout_percentage": 10.0, "error_count": 0, ...},
+    "async_routing": {"enabled": True, "state": "shadow", "rollout_percentage": 5.0, "error_count": 0, ...},
+    "performance_monitoring": {"enabled": True, "state": "enabled", "rollout_percentage": 100.0, "error_count": 0, ...},
 }
 ```
 

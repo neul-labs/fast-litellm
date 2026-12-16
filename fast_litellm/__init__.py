@@ -52,19 +52,25 @@ except ImportError as e:
     )
     RUST_ACCELERATION_AVAILABLE = False
 
+# Feature flags are always owned by the Python FeatureFlagManager so that
+# environment/config overrides, enhanced_monkeypatch, and the public API
+# (is_enabled / get_feature_status / reset_errors) share one source of truth
+# whether or not the Rust extension is loaded.
+from . import feature_flags as py_feature_flags
+
+is_enabled = py_feature_flags.is_enabled
+get_feature_status = py_feature_flags.get_status
+reset_errors = py_feature_flags.reset_errors
+
 # Import enhanced systems (fallback to Python-only if Rust not available)
 if not RUST_ACCELERATION_AVAILABLE:
     from . import diagnostics, enhanced_monkeypatch
-    from . import feature_flags as py_feature_flags
     from . import performance_monitor as py_performance_monitor
 
     # Use Python implementations as fallbacks
     apply_acceleration = enhanced_monkeypatch.enhanced_apply_acceleration
     remove_acceleration = enhanced_monkeypatch.remove_enhanced_acceleration
     get_patch_status = enhanced_monkeypatch.get_patch_status
-    is_enabled = py_feature_flags.is_enabled
-    get_feature_status = py_feature_flags.get_status
-    reset_errors = py_feature_flags.reset_errors
     record_performance = py_performance_monitor.record_performance
     get_performance_stats = py_performance_monitor.get_stats
     compare_implementations = py_performance_monitor.compare_implementations
