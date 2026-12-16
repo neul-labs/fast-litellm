@@ -65,6 +65,7 @@ Changelog = "https://github.com/neul-labs/fast-litellm/blob/main/CHANGELOG.md"
 [project.optional-dependencies]
 dev = [
     # Testing
+    "hypothesis>=6.0.0",
     "pytest>=7.0.0",
     "pytest-asyncio>=0.21.0",
     "pytest-benchmark>=4.0.0",
@@ -88,6 +89,7 @@ dev = [
     "maturin>=1.0,<2.0",
 ]
 test = [
+    "hypothesis>=6.0.0",
     "pytest>=7.0.0",
     "pytest-asyncio>=0.21.0",
     "pytest-benchmark>=4.0.0",
@@ -248,6 +250,7 @@ per-file-ignores = [
 
 [dependency-groups]
 dev = [
+    "hypothesis>=6.0.0",
     "maturin>=1.10.2",
     "mypy>=1.19.0",
     "pip-audit>=2.9.0",
