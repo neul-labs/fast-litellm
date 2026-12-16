@@ -169,6 +169,35 @@ csv_data = fast_litellm.export_performance_data(
 - `component` (str, optional): Specific component to export
 - `format` (str): Export format ("json" or "csv")
 
+### `enable_otel(meter_provider=None)` / `disable_otel()`
+
+Enable or disable OpenTelemetry metric export for `PerformanceMonitor.record_metric()`. Requires the optional extra `pip install "fast-litellm[otel]"` (`opentelemetry-api`). Can also be enabled at startup via `FAST_LITELLM_OTEL=1`.
+
+```python
+import fast_litellm
+
+# Uses the global opentelemetry.metrics meter provider
+fast_litellm.enable_otel()
+
+# Or pass a custom MeterProvider explicitly
+fast_litellm.enable_otel(meter_provider=my_provider)
+
+# Disable OTel emission
+fast_litellm.disable_otel()
+```
+
+**Emitted OpenTelemetry Metrics** (meter name: `fast_litellm`):
+
+| Metric Name | Instrument | Unit | Attributes | Description |
+|-------------|------------|------|------------|-------------|
+| `fast_litellm.operation.duration` | Histogram | `ms` | `component`, `implementation` | Operation duration in milliseconds |
+| `fast_litellm.calls` | Counter | `{call}` | `component`, `implementation` | Total recorded calls |
+| `fast_litellm.errors` | Counter | `{error}` | `component`, `implementation` | Total failed calls (`success=False`) |
+| `fast_litellm.fallbacks` | Counter | `{fallback}` | `component`, `implementation` | Total Rust-to-Python fallbacks |
+
+- `component`: Component name (e.g., `routing`, `token_counting`, `rate_limiting`, `connection_pooling`)
+- `implementation`: `"rust"` or `"python"`
+
 **Returns**: `str` - Exported data
 
 ## Rust Component APIs

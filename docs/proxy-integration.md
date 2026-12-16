@@ -393,6 +393,60 @@ workers = min(int(total_memory_gb / 0.5), os.cpu_count() * 2 + 1)
 
 ## Monitoring
 
+### OpenTelemetry (OTLP) Metrics
+
+Install the optional OpenTelemetry extra alongside your OTLP SDK/exporter:
+
+```bash
+pip install "fast-litellm[otel]" opentelemetry-sdk opentelemetry-exporter-otlp-proto-grpc
+```
+
+Run LiteLLM proxy with its own `otel` callback and enable Fast LiteLLM's OTel export via `FAST_LITELLM_OTEL=1` (or call `fast_litellm.enable_otel()`):
+
+```yaml
+# litellm_config.yaml
+litellm_settings:
+  callbacks: ["otel"]
+```
+
+```bash
+export OTEL_EXPORTER_OTLP_ENDPOINT="http://otel-collector:4317"
+export OTEL_SERVICE_NAME="litellm-proxy"
+export FAST_LITELLM_OTEL=1
+```
+
+```python
+# app.py (if configuring the OTel MeterProvider in Python)
+import fast_litellm
+from opentelemetry import metrics
+from opentelemetry.exporter.otlp.proto.grpc.metric_exporter import OTLPMetricExporter
+from opentelemetry.sdk.metrics import MeterProvider
+from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
+
+reader = PeriodicExportingMetricReader(OTLPMetricExporter())
+provider = MeterProvider(metric_readers=[reader])
+metrics.set_meter_provider(provider)
+fast_litellm.enable_otel(meter_provider=provider)
+```
+
+**Sample Grafana / PromQL Queries** (when scraped via OTel Collector -> Prometheus):
+
+```promql
+# Share of calls served by the Rust path vs Python per component
+sum by (component, implementation) (rate(fast_litellm_calls_total[5m]))
+
+# p95 operation latency (ms) by component and implementation
+histogram_quantile(
+  0.95,
+  sum by (le, component, implementation) (
+    rate(fast_litellm_operation_duration_milliseconds_bucket[5m])
+  )
+)
+
+# Rust-to-Python fallback rate
+sum by (component) (rate(fast_litellm_fallbacks_total[5m]))
+```
+
 ### Prometheus Metrics
 
 Expose acceleration metrics for Prometheus:

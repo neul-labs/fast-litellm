@@ -52,6 +52,9 @@ except ImportError as e:
     )
     RUST_ACCELERATION_AVAILABLE = False
 
+# OpenTelemetry opt-in helpers are always available (zero import cost unless enabled)
+from .performance_monitor import disable_otel, enable_otel
+
 # Import enhanced systems (fallback to Python-only if Rust not available)
 if not RUST_ACCELERATION_AVAILABLE:
     from . import diagnostics, enhanced_monkeypatch
@@ -86,6 +89,8 @@ __all__ = [
     "compare_implementations",
     "get_recommendations",
     "export_performance_data",
+    "enable_otel",
+    "disable_otel",
     "__version__",
 ]
 

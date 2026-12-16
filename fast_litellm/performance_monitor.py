@@ -106,8 +106,46 @@ class PerformanceMonitor:
         )
         self._cleanup_thread.start()
 
+        # Optional OpenTelemetry metrics bridge (lazy-loaded only when enabled)
+        self._otel_recorder: Optional[Any] = None
+
         # Default alerts
         self._setup_default_alerts()
+
+        # Auto-enable OpenTelemetry if FAST_LITELLM_OTEL is truthy
+        otel_env = get_env("OTEL", legacy_name="")
+        if otel_env is not None and otel_env.strip().lower() in (
+            "1",
+            "true",
+            "yes",
+            "on",
+        ):
+            self.enable_otel()
+
+    def enable_otel(self, meter_provider: Optional[Any] = None) -> bool:
+        """Enable OpenTelemetry metric export for this monitor.
+
+        Args:
+            meter_provider: Optional OpenTelemetry ``MeterProvider``. When omitted,
+                uses the global provider from ``opentelemetry.metrics``.
+
+        Returns:
+            ``True`` if OpenTelemetry export was enabled, ``False`` if
+            ``opentelemetry-api`` is not installed.
+        """
+        from .otel import create_otel_recorder
+
+        recorder = create_otel_recorder(meter_provider=meter_provider)
+        if recorder is None:
+            return False
+        with self._lock:
+            self._otel_recorder = recorder
+        return True
+
+    def disable_otel(self) -> None:
+        """Disable OpenTelemetry metric export for this monitor."""
+        with self._lock:
+            self._otel_recorder = None
 
     def _setup_default_alerts(self):
         """Setup default performance alerts."""
@@ -158,6 +196,7 @@ class PerformanceMonitor:
         input_size: Optional[int] = None,
         output_size: Optional[int] = None,
         metadata: Optional[Dict[str, Any]] = None,
+        fallback: bool = False,
     ):
         """
         Record a performance metric.
@@ -170,6 +209,7 @@ class PerformanceMonitor:
             input_size: Optional input size in bytes or tokens
             output_size: Optional output size in bytes or tokens
             metadata: Additional metadata
+            fallback: Whether this call fell back from Rust to Python
         """
         metric = PerformanceMetric(
             component=component,
@@ -185,6 +225,16 @@ class PerformanceMonitor:
         with self._lock:
             self._metrics[component].append(metric)
             self._update_component_stats(component)
+            otel_recorder = self._otel_recorder
+
+        if otel_recorder is not None:
+            otel_recorder.record(
+                component=component,
+                duration_ms=duration_ms,
+                success=success,
+                fallback=fallback,
+                metadata=metadata,
+            )
 
         # Check alerts if enabled
         if self.enable_alerts:
@@ -635,3 +685,13 @@ def export_performance_data(
 def reset_performance_data(component: Optional[str] = None):
     """Reset performance data."""
     _performance_monitor.reset_metrics(component)
+
+
+def enable_otel(meter_provider: Optional[Any] = None) -> bool:
+    """Enable OpenTelemetry metric export on the global performance monitor."""
+    return _performance_monitor.enable_otel(meter_provider=meter_provider)
+
+
+def disable_otel() -> None:
+    """Disable OpenTelemetry metric export on the global performance monitor."""
+    _performance_monitor.disable_otel()
