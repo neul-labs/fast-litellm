@@ -164,7 +164,7 @@ See the configuration section in [CLAUDE.md](CLAUDE.md) for more options.
 
 Rust is **not** required for installation - prebuilt wheels are available for all major platforms.
 
-For detailed compatibility information, see [COMPATIBILITY.md](COMPATIBILITY.md).
+For detailed compatibility information, see [COMPATIBILITY.md](COMPATIBILITY.md). For supported version ranges, SemVer guarantees, and deprecation timelines, see the [Support Policy](documentation/docs/release-notes/support-policy.md).
 
 ## Development
 
@@ -220,6 +220,7 @@ This ensures Fast LiteLLM doesn't break any LiteLLM functionality.
 ## Documentation
 
 - [API Reference](docs/api.md) - Complete API documentation
+- [Support Policy](documentation/docs/release-notes/support-policy.md) - Supported LiteLLM and Python versions, SemVer, and deprecation policy
 - [Proxy Integration Guide](docs/proxy-integration.md) - Using with LiteLLM proxy and gunicorn
 - [Contributing Guide](docs/contributing.md) - Development setup and guidelines
 - [Troubleshooting Guide](TROUBLESHOOTING.md) - Common issues and solutions

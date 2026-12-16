@@ -85,6 +85,7 @@ nav:
   - Release Notes:
     - Changelog: release-notes/changelog.md
     - Compatibility: release-notes/compatibility.md
+    - Support Policy: release-notes/support-policy.md
 
 extra:
   social:

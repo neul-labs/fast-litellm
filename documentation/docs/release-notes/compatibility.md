@@ -1,6 +1,6 @@
 # Compatibility
 
-This page summarises the platforms and Python versions Fast LiteLLM supports, plus the most recently verified test matrix.
+This page summarises the platforms and Python versions Fast LiteLLM supports, plus the most recently verified test matrix. For version lifecycles, SemVer guarantees, LiteLLM support lag, and deprecation windows, see the [Support Policy](support-policy.md).
 
 ## Supported Platforms
 
