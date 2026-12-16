@@ -4,6 +4,7 @@
 [![PyPI](https://img.shields.io/pypi/v/fast-litellm.svg)](https://pypi.org/project/fast-litellm/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python Versions](https://img.shields.io/pypi/pyversions/fast-litellm.svg)](https://pypi.org/project/fast-litellm/)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/neul-labs/fast-litellm/badge)](https://scorecard.dev/viewer/?uri=github.com/neul-labs/fast-litellm)
 
 **Rust acceleration for [LiteLLM](https://github.com/BerriAI/litellm).** Lock-free connection pooling, rate limiting and token counting built in Rust with PyO3, plus import-time patching of LiteLLM's token counter and router.
 
