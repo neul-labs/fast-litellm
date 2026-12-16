@@ -32,6 +32,20 @@ uv add fast-litellm
 pip install fast-litellm
 ```
 
+### Verifying Releases
+
+Every tagged release ships with signed build provenance, signed SBOM attestations, and CycloneDX JSON SBOMs (`fast-litellm-rust.cdx.json` and `fast-litellm-python.cdx.json`) attached to the [GitHub Release](https://github.com/neul-labs/fast-litellm/releases), alongside PEP 740 attestations on PyPI.
+
+Verify any downloaded wheel or source archive with the GitHub CLI:
+
+```bash
+# Verify build provenance
+gh attestation verify <file> --repo neul-labs/fast-litellm
+
+# Verify CycloneDX SBOM attestations
+gh attestation verify <file> --repo neul-labs/fast-litellm --predicate-type https://cyclonedx.org/bom
+```
+
 ## Quick Start
 
 ```python
