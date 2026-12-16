@@ -9,6 +9,7 @@ import hashlib
 import hmac
 import json
 import logging
+import math
 import os
 import threading
 from dataclasses import dataclass
@@ -154,9 +155,9 @@ class FeatureFlagManager:
         # Override with environment variables
         self._load_env_overrides()
 
-        # Load from config file if available
+        # Load from config file if configured
         config_file = get_env("FEATURE_CONFIG")
-        if config_file and os.path.exists(config_file):
+        if config_file:
             self._load_config_file(config_file)
 
     def _load_env_overrides(self):
@@ -210,20 +211,7 @@ class FeatureFlagManager:
     def _load_config_file(self, config_file: str):
         """Load feature flags from a JSON configuration file."""
         try:
-            # Resolve path to prevent path traversal attacks
             resolved_path = os.path.abspath(config_file)
-            base_dir = (
-                os.path.dirname(os.path.abspath(__file__))
-                if "__file__" in dir()
-                else os.getcwd()
-            )
-
-            # Ensure the resolved path is within the base directory
-            if not resolved_path.startswith(base_dir):
-                logger.warning(
-                    f"Config file path {config_file} is outside allowed directory"
-                )
-                return
 
             if not os.path.exists(resolved_path):
                 logger.warning(f"Config file not found: {config_file}")
@@ -232,24 +220,78 @@ class FeatureFlagManager:
             with open(resolved_path) as f:
                 config = json.load(f)
 
-            for feature_name, feature_config in config.get("features", {}).items():
-                if feature_name in self._features:
-                    with self._lock:
-                        feature = self._features[feature_name]
-                        feature.state = FeatureState(
-                            feature_config.get("state", feature.state.value)
-                        )
-                        feature.rollout_percentage = feature_config.get(
-                            "rollout_percentage", feature.rollout_percentage
-                        )
-                        feature.error_threshold = feature_config.get(
-                            "error_threshold", feature.error_threshold
-                        )
-                        feature.performance_threshold_ms = feature_config.get(
-                            "performance_threshold_ms", feature.performance_threshold_ms
-                        )
+            if not isinstance(config, dict):
+                logger.warning(
+                    f"Invalid feature config format in {config_file}: expected JSON object"
+                )
+                return
 
-        except (FileNotFoundError, json.JSONDecodeError, ValueError) as e:
+            features = config.get("features", {})
+            if not isinstance(features, dict):
+                logger.warning(
+                    f"Invalid 'features' section in {config_file}: expected JSON object"
+                )
+                return
+
+            for feature_name, feature_config in features.items():
+                if feature_name not in self._features:
+                    continue
+                if not isinstance(feature_config, dict):
+                    logger.warning(
+                        f"Invalid config for feature '{feature_name}' in {config_file}: expected JSON object"
+                    )
+                    continue
+
+                with self._lock:
+                    feature = self._features[feature_name]
+
+                    if "state" in feature_config:
+                        raw_state = feature_config["state"]
+                        try:
+                            feature.state = FeatureState(raw_state)
+                        except ValueError:
+                            logger.warning(
+                                f"Unknown state for feature '{feature_name}' in {config_file}: {raw_state!r}"
+                            )
+
+                    if "rollout_percentage" in feature_config:
+                        raw_pct = feature_config["rollout_percentage"]
+                        if (
+                            isinstance(raw_pct, bool)
+                            or not isinstance(raw_pct, (int, float))
+                            or not math.isfinite(raw_pct)
+                        ):
+                            logger.warning(
+                                f"Invalid rollout_percentage for feature '{feature_name}' in {config_file}: {raw_pct!r}"
+                            )
+                        else:
+                            feature.rollout_percentage = min(
+                                max(float(raw_pct), 0.0), 100.0
+                            )
+
+                    if "error_threshold" in feature_config:
+                        raw_err = feature_config["error_threshold"]
+                        if isinstance(raw_err, bool) or not isinstance(raw_err, int):
+                            logger.warning(
+                                f"Invalid error_threshold for feature '{feature_name}' in {config_file}: {raw_err!r}"
+                            )
+                        else:
+                            feature.error_threshold = raw_err
+
+                    if "performance_threshold_ms" in feature_config:
+                        raw_perf = feature_config["performance_threshold_ms"]
+                        if (
+                            isinstance(raw_perf, bool)
+                            or not isinstance(raw_perf, (int, float))
+                            or not math.isfinite(raw_perf)
+                        ):
+                            logger.warning(
+                                f"Invalid performance_threshold_ms for feature '{feature_name}' in {config_file}: {raw_perf!r}"
+                            )
+                        else:
+                            feature.performance_threshold_ms = float(raw_perf)
+
+        except (OSError, json.JSONDecodeError) as e:
             logger.warning(f"Failed to load feature config from {config_file}: {e}")
 
     def is_enabled(

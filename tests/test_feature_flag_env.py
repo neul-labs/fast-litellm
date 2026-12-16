@@ -1,6 +1,8 @@
-"""Environment variable overrides for the Python feature-flag manager."""
+"""Environment variable and config-file overrides for the Python feature-flag manager."""
 
+import json
 import logging
+import os
 
 import pytest
 
@@ -109,3 +111,114 @@ def test_feature_config_variable_is_read(monkeypatch, key):
     monkeypatch.setenv(key, "/etc/fast-litellm/flags.json")
     FeatureFlagManager()
     assert seen == ["/etc/fast-litellm/flags.json"]
+
+
+@pytest.mark.parametrize(
+    "key", ["FAST_LITELLM_FEATURE_CONFIG", "LITELLM_RUST_FEATURE_CONFIG"]
+)
+def test_config_file_outside_cwd_is_loaded(monkeypatch, tmp_path, key):
+    config_path = tmp_path / "flags.json"
+    assert os.path.commonpath([str(config_path), os.getcwd()]) != os.getcwd()
+
+    config_path.write_text(
+        json.dumps(
+            {
+                "features": {
+                    "rust_routing": {
+                        "state": "canary",
+                        "rollout_percentage": 25.0,
+                        "error_threshold": 42,
+                        "performance_threshold_ms": 123.5,
+                    },
+                    "rust_rate_limiting": {
+                        "state": "disabled",
+                        "rollout_percentage": 0,
+                    },
+                }
+            }
+        )
+    )
+    monkeypatch.setenv(key, str(config_path))
+
+    manager = FeatureFlagManager()
+    routing = manager._features["rust_routing"]
+    assert routing.state == FeatureState.CANARY
+    assert routing.rollout_percentage == 25.0
+    assert routing.error_threshold == 42
+    assert routing.performance_threshold_ms == 123.5
+
+    rate_limiting = manager._features["rust_rate_limiting"]
+    assert rate_limiting.state == FeatureState.DISABLED
+    assert rate_limiting.rollout_percentage == 0.0
+
+
+def test_config_file_unknown_state_and_non_numeric_percentage_are_skipped(
+    monkeypatch, tmp_path, caplog
+):
+    defaults = FeatureFlagManager()
+    default_routing_state = defaults._features["rust_routing"].state
+    default_routing_pct = defaults._features["rust_routing"].rollout_percentage
+
+    config_path = tmp_path / "invalid_values.json"
+    config_path.write_text(
+        json.dumps(
+            {
+                "features": {
+                    "rust_routing": {
+                        "state": "not_a_real_state",
+                        "rollout_percentage": "fifty",
+                        "error_threshold": 99,
+                    },
+                    "rust_token_counting": {
+                        "state": "disabled",
+                        "rollout_percentage": True,
+                    },
+                    "rust_rate_limiting": {
+                        "state": "gradual_rollout",
+                        "rollout_percentage": 150,
+                    },
+                }
+            }
+        )
+    )
+    monkeypatch.setenv("FAST_LITELLM_FEATURE_CONFIG", str(config_path))
+
+    with caplog.at_level(logging.WARNING, logger="fast_litellm.feature_flags"):
+        manager = FeatureFlagManager()
+
+    routing = manager._features["rust_routing"]
+    assert routing.state == default_routing_state
+    assert routing.rollout_percentage == default_routing_pct
+    assert routing.error_threshold == 99
+
+    token_counting = manager._features["rust_token_counting"]
+    assert token_counting.state == FeatureState.DISABLED
+    assert (
+        token_counting.rollout_percentage
+        == defaults._features["rust_token_counting"].rollout_percentage
+    )
+
+    rate_limiting = manager._features["rust_rate_limiting"]
+    assert rate_limiting.state == FeatureState.GRADUAL_ROLLOUT
+    assert rate_limiting.rollout_percentage == 100.0
+
+    assert "Unknown state" in caplog.text
+    assert "Invalid rollout_percentage" in caplog.text
+
+
+def test_config_file_missing_and_invalid_json_log_warning(
+    monkeypatch, tmp_path, caplog
+):
+    missing = tmp_path / "does_not_exist.json"
+    monkeypatch.setenv("FAST_LITELLM_FEATURE_CONFIG", str(missing))
+    with caplog.at_level(logging.WARNING, logger="fast_litellm.feature_flags"):
+        FeatureFlagManager()
+    assert "Config file not found" in caplog.text
+
+    caplog.clear()
+    bad_json = tmp_path / "bad.json"
+    bad_json.write_text("{not valid json")
+    monkeypatch.setenv("FAST_LITELLM_FEATURE_CONFIG", str(bad_json))
+    with caplog.at_level(logging.WARNING, logger="fast_litellm.feature_flags"):
+        FeatureFlagManager()
+    assert "Failed to load feature config" in caplog.text
