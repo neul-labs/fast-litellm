@@ -65,7 +65,7 @@ If you need to build from source (for development or unsupported platforms):
 ### Prerequisites
 
 - Python 3.8+
-- Rust toolchain (1.70+)
+- Rust toolchain (1.85+)
 - [maturin](https://www.maturin.rs/) for building Python extensions
 
 ### Steps

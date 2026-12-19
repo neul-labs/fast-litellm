@@ -34,7 +34,7 @@ If you are pinned to an older LiteLLM, Fast LiteLLM still installs and its stand
 | Component | Version |
 |-----------|---------|
 | PyO3 | 0.24+ |
-| Rust toolchain (source builds only) | 1.70+ |
+| Rust toolchain (source builds only) | 1.85+ |
 
 ## Latest Verified Matrix
 

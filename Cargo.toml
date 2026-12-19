@@ -2,7 +2,7 @@
 name = "fast-litellm"
 version = "0.1.10"
 edition = "2021"
-rust-version = "1.70"
+rust-version = "1.85"
 description = "Drop-in Rust acceleration for LiteLLM."
 authors = ["Neul Labs <contact@neullabs.com>"]
 homepage = "https://fast-litellm.neullabs.com"
@@ -17,7 +17,7 @@ name = "fast_litellm"
 crate-type = ["cdylib"]
 
 [dependencies]
-pyo3 = { version = "0.24", features = ["extension-module"] }
+pyo3 = { version = "0.30", features = ["extension-module"] }
 tokio = { version = "1.0", features = ["full"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
@@ -31,7 +31,7 @@ lazy_static = "1.4"
 
 [dev-dependencies]
 tokio-test = "0.4"
-pyo3-async-runtimes = { version = "0.24", features = ["tokio-runtime"] }
+pyo3-async-runtimes = { version = "0.30", features = ["tokio-runtime"] }
 
 [profile.release]
 lto = true

@@ -6,6 +6,7 @@
 
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList};
+use pyo3::IntoPyObjectExt;
 use rand::Rng;
 use std::collections::HashMap;
 
@@ -32,7 +33,7 @@ fn random_index(len: usize) -> usize {
 fn convert_hashmap_to_pydict(
     py: Python,
     map: HashMap<String, serde_json::Value>,
-) -> PyResult<PyObject> {
+) -> PyResult<Py<PyAny>> {
     let dict = PyDict::new(py);
 
     for (key, value) in map {
@@ -44,21 +45,20 @@ fn convert_hashmap_to_pydict(
 }
 
 // Helper function to convert serde_json::Value to Python object
-#[allow(deprecated)]
-fn convert_json_value_to_py(py: Python, value: serde_json::Value) -> PyResult<PyObject> {
+fn convert_json_value_to_py(py: Python, value: serde_json::Value) -> PyResult<Py<PyAny>> {
     match value {
         serde_json::Value::Null => Ok(py.None()),
-        serde_json::Value::Bool(b) => Ok(b.into_py(py)),
+        serde_json::Value::Bool(b) => b.into_py_any(py),
         serde_json::Value::Number(n) => {
             if let Some(i) = n.as_i64() {
-                Ok(i.into_py(py))
+                i.into_py_any(py)
             } else if let Some(f) = n.as_f64() {
-                Ok(f.into_py(py))
+                f.into_py_any(py)
             } else {
                 Ok(py.None())
             }
         }
-        serde_json::Value::String(s) => Ok(s.into_py(py)),
+        serde_json::Value::String(s) => s.into_py_any(py),
         serde_json::Value::Array(arr) => {
             let py_list = PyList::empty(py);
             for item in arr {
@@ -132,7 +132,7 @@ impl SimpleTokenCounter {
     }
 
     /// Get model limits
-    fn get_model_limits(&self, py: Python, model: &str) -> PyResult<PyObject> {
+    fn get_model_limits(&self, py: Python, model: &str) -> PyResult<Py<PyAny>> {
         let limits = tokens::get_model_limits(model);
         convert_hashmap_to_pydict(py, limits)
     }
@@ -183,7 +183,7 @@ impl SimpleRateLimiter {
 
     /// Check if a request is allowed
     #[pyo3(signature = (key=None))]
-    fn check(&self, py: Python, key: Option<&str>) -> PyResult<PyObject> {
+    fn check(&self, py: Python, key: Option<&str>) -> PyResult<Py<PyAny>> {
         let key = key.unwrap_or(&self.default_key);
         let result = self.limiter.check_rate_limit(key);
 
@@ -212,7 +212,7 @@ impl SimpleRateLimiter {
     }
 
     /// Get statistics for this limiter's keys
-    fn get_stats(&self, py: Python) -> PyResult<PyObject> {
+    fn get_stats(&self, py: Python) -> PyResult<Py<PyAny>> {
         let stats = self.limiter.get_stats();
         convert_hashmap_to_pydict(py, stats)
     }
@@ -251,7 +251,7 @@ impl SimpleConnectionPool {
     }
 
     /// Get pool statistics
-    fn get_stats(&self, py: Python) -> PyResult<PyObject> {
+    fn get_stats(&self, py: Python) -> PyResult<Py<PyAny>> {
         let stats = connection_pool::get_connection_pool_stats();
         convert_hashmap_to_pydict(py, stats)
     }
@@ -278,15 +278,15 @@ impl AdvancedRouter {
     fn get_available_deployment(
         &self,
         py: Python,
-        model_list: Vec<PyObject>,
+        model_list: Vec<Py<PyAny>>,
         model: String,
         blocked_models: Option<Vec<String>>,
-    ) -> PyResult<Option<PyObject>> {
+    ) -> PyResult<Option<Py<PyAny>>> {
         let blocked = blocked_models.unwrap_or_default();
-        let mut available: Vec<PyObject> = Vec::new();
+        let mut available: Vec<Py<PyAny>> = Vec::new();
 
         for item in model_list.iter() {
-            if let Ok(dict) = item.downcast_bound::<PyDict>(py) {
+            if let Ok(dict) = item.cast_bound::<PyDict>(py) {
                 if let Ok(Some(name)) = dict.get_item("model_name") {
                     if let Ok(name_str) = name.extract::<String>() {
                         if name_str == model && !blocked.contains(&name_str) {
@@ -337,7 +337,7 @@ fn remove_acceleration() {
 
 /// Basic health check
 #[pyfunction]
-fn health_check(py: Python) -> PyResult<PyObject> {
+fn health_check(py: Python) -> PyResult<Py<PyAny>> {
     let dict = PyDict::new(py);
     dict.set_item("status", "ok")?;
     dict.set_item("rust_available", true)?;
@@ -357,7 +357,7 @@ fn is_enabled(feature_name: String, request_id: Option<String>) -> bool {
 
 /// Get feature status
 #[pyfunction]
-fn get_feature_status(py: Python) -> PyResult<PyObject> {
+fn get_feature_status(py: Python) -> PyResult<Py<PyAny>> {
     let status = feature_flags::get_all_feature_status();
     convert_hashmap_to_pydict(py, status)
 }
@@ -394,14 +394,14 @@ fn record_performance(
 /// Get performance statistics
 #[pyfunction]
 #[pyo3(signature = (component=None))]
-fn get_performance_stats(py: Python, component: Option<String>) -> PyResult<PyObject> {
+fn get_performance_stats(py: Python, component: Option<String>) -> PyResult<Py<PyAny>> {
     let stats = performance_monitor::get_performance_stats(component.as_deref());
     convert_hashmap_to_pydict(py, stats)
 }
 
 /// Get pricing status and metrics
 #[pyfunction]
-fn get_pricing_status(py: Python) -> PyResult<PyObject> {
+fn get_pricing_status(py: Python) -> PyResult<Py<PyAny>> {
     let status = pricing::get_pricing_status();
     convert_json_value_to_py(py, status)
 }
@@ -412,7 +412,7 @@ fn compare_implementations(
     py: Python,
     rust_component: String,
     python_component: String,
-) -> PyResult<PyObject> {
+) -> PyResult<Py<PyAny>> {
     let comparison =
         performance_monitor::compare_implementations(&rust_component, &python_component);
     convert_hashmap_to_pydict(py, comparison)
@@ -420,7 +420,7 @@ fn compare_implementations(
 
 /// Get optimization recommendations
 #[pyfunction]
-fn get_recommendations(py: Python) -> PyResult<PyObject> {
+fn get_recommendations(py: Python) -> PyResult<Py<PyAny>> {
     let recommendations = performance_monitor::get_recommendations();
     let py_list = PyList::empty(py);
 
@@ -448,7 +448,7 @@ fn export_performance_data(component: Option<String>, format: Option<String>) ->
 
 /// Get patch status
 #[pyfunction]
-fn get_patch_status(py: Python) -> PyResult<PyObject> {
+fn get_patch_status(py: Python) -> PyResult<Py<PyAny>> {
     let dict = PyDict::new(py);
     dict.set_item("applied", true)?;
 
@@ -472,7 +472,7 @@ fn get_patch_status(py: Python) -> PyResult<PyObject> {
 
 /// Check if a request is allowed under rate limits
 #[pyfunction]
-fn check_rate_limit(py: Python, key: String) -> PyResult<PyObject> {
+fn check_rate_limit(py: Python, key: String) -> PyResult<Py<PyAny>> {
     let result = rate_limiter::check_rate_limit(&key);
     let dict = PyDict::new(py);
     dict.set_item("allowed", result.allowed)?;
@@ -486,7 +486,7 @@ fn check_rate_limit(py: Python, key: String) -> PyResult<PyObject> {
 
 /// Get rate limit statistics
 #[pyfunction]
-fn get_rate_limit_stats(py: Python) -> PyResult<PyObject> {
+fn get_rate_limit_stats(py: Python) -> PyResult<Py<PyAny>> {
     let stats = rate_limiter::get_rate_limit_stats();
     convert_hashmap_to_pydict(py, stats)
 }
@@ -527,7 +527,7 @@ fn cleanup_expired_connections() {
 
 /// Get connection pool statistics
 #[pyfunction]
-fn get_connection_pool_stats(py: Python) -> PyResult<PyObject> {
+fn get_connection_pool_stats(py: Python) -> PyResult<Py<PyAny>> {
     let stats = connection_pool::get_connection_pool_stats();
     convert_hashmap_to_pydict(py, stats)
 }
@@ -542,19 +542,19 @@ fn get_connection_pool_stats(py: Python) -> PyResult<PyObject> {
 #[pyo3(signature = (model_list, model, blocked_models=None, _context=None, _settings=None))]
 fn get_available_deployment(
     py: Python,
-    model_list: Vec<PyObject>,
+    model_list: Vec<Py<PyAny>>,
     model: String,
     blocked_models: Option<Vec<String>>,
-    _context: Option<PyObject>,
-    _settings: Option<PyObject>,
-) -> PyResult<Option<PyObject>> {
+    _context: Option<Py<PyAny>>,
+    _settings: Option<Py<PyAny>>,
+) -> PyResult<Option<Py<PyAny>>> {
     // Filter model_list to find matching models
-    let mut available: Vec<PyObject> = Vec::new();
+    let mut available: Vec<Py<PyAny>> = Vec::new();
     let blocked = blocked_models.unwrap_or_default();
 
     for item in model_list.iter() {
         // Extract model_name from dict with validation
-        if let Ok(dict) = item.downcast_bound::<PyDict>(py) {
+        if let Ok(dict) = item.cast_bound::<PyDict>(py) {
             if let Ok(Some(name)) = dict.get_item("model_name") {
                 if let Ok(name_str) = name.extract::<String>() {
                     if name_str == model && !blocked.contains(&name_str) {

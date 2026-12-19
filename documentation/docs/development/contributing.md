@@ -5,7 +5,7 @@ Fast LiteLLM is maintained by Dipankar Sarkar at [Neul Labs](https://fast-litell
 ## Prerequisites
 
 - Python 3.8+ (3.12 recommended)
-- Rust toolchain 1.70+ (`rustup` recommended)
+- Rust toolchain 1.85+ (`rustup` recommended)
 - [uv](https://docs.astral.sh/uv/) for package management
 - Git
 

@@ -330,8 +330,11 @@ jobs:
           git diff --staged --quiet || git commit -m "Update COMPATIBILITY.md [skip ci]"
           git push
 
+      # Pull requests from forks get a read-only token and cannot comment, so
+      # the report is only posted for branches in this repository. Fork PRs
+      # still get it as the compatibility-report artifact above.
       - name: Post report to PR
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/github-script@v7
         with:
           script: |

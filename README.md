@@ -174,7 +174,7 @@ To contribute or build from source:
 
 **Prerequisites:**
 - Python 3.8+ (3.12 recommended)
-- Rust toolchain (1.70+)
+- Rust toolchain (1.85+)
 - [uv](https://docs.astral.sh/uv/) for package management (recommended)
 - [maturin](https://www.maturin.rs/) for building Python extensions
 
