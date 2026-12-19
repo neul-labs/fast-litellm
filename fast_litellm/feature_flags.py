@@ -154,9 +154,12 @@ class FeatureFlagManager:
         # Override with environment variables
         self._load_env_overrides()
 
-        # Load from config file if available
+        # Load from config file if the operator named one. The path comes
+        # from an environment variable the operator controls, so it may
+        # point anywhere (e.g. /etc/fast-litellm/flags.json); a missing
+        # file is reported by _load_config_file instead of ignored here.
         config_file = get_env("FEATURE_CONFIG")
-        if config_file and os.path.exists(config_file):
+        if config_file:
             self._load_config_file(config_file)
 
     def _load_env_overrides(self):
@@ -208,49 +211,74 @@ class FeatureFlagManager:
                     )
 
     def _load_config_file(self, config_file: str):
-        """Load feature flags from a JSON configuration file."""
+        """Load feature flags from a JSON configuration file.
+
+        The path is set explicitly by the operator through an environment
+        variable, so it is accepted wherever it points. Entries with an
+        unknown state or a non-numeric value are logged and skipped; the
+        remaining entries still apply.
+        """
+        resolved_path = os.path.abspath(config_file)
         try:
-            # Resolve path to prevent path traversal attacks
-            resolved_path = os.path.abspath(config_file)
-            base_dir = (
-                os.path.dirname(os.path.abspath(__file__))
-                if "__file__" in dir()
-                else os.getcwd()
-            )
-
-            # Ensure the resolved path is within the base directory
-            if not resolved_path.startswith(base_dir):
-                logger.warning(
-                    f"Config file path {config_file} is outside allowed directory"
-                )
-                return
-
-            if not os.path.exists(resolved_path):
-                logger.warning(f"Config file not found: {config_file}")
-                return
-
             with open(resolved_path) as f:
                 config = json.load(f)
-
-            for feature_name, feature_config in config.get("features", {}).items():
-                if feature_name in self._features:
-                    with self._lock:
-                        feature = self._features[feature_name]
-                        feature.state = FeatureState(
-                            feature_config.get("state", feature.state.value)
-                        )
-                        feature.rollout_percentage = feature_config.get(
-                            "rollout_percentage", feature.rollout_percentage
-                        )
-                        feature.error_threshold = feature_config.get(
-                            "error_threshold", feature.error_threshold
-                        )
-                        feature.performance_threshold_ms = feature_config.get(
-                            "performance_threshold_ms", feature.performance_threshold_ms
-                        )
-
-        except (FileNotFoundError, json.JSONDecodeError, ValueError) as e:
+        except (OSError, json.JSONDecodeError) as e:
             logger.warning(f"Failed to load feature config from {config_file}: {e}")
+            return
+
+        features = config.get("features", {}) if isinstance(config, dict) else None
+        if not isinstance(features, dict):
+            logger.warning(
+                f"Ignoring feature config {config_file}: 'features' is not an object"
+            )
+            return
+
+        for feature_name, feature_config in features.items():
+            if feature_name not in self._features:
+                continue
+            if not isinstance(feature_config, dict):
+                logger.warning(
+                    f"Skipping feature {feature_name!r} in {config_file}: "
+                    "entry is not an object"
+                )
+                continue
+            with self._lock:
+                feature = self._features[feature_name]
+                try:
+                    state = FeatureState(
+                        feature_config.get("state", feature.state.value)
+                    )
+                    percentage = feature_config.get(
+                        "rollout_percentage", feature.rollout_percentage
+                    )
+                    error_threshold = feature_config.get(
+                        "error_threshold", feature.error_threshold
+                    )
+                    performance_threshold = feature_config.get(
+                        "performance_threshold_ms", feature.performance_threshold_ms
+                    )
+                    # bool is an int subclass; True is not a percentage.
+                    if any(
+                        isinstance(value, bool)
+                        for value in (
+                            percentage,
+                            error_threshold,
+                            performance_threshold,
+                        )
+                    ):
+                        raise ValueError("boolean is not a number")
+                    percentage = min(max(float(percentage), 0.0), 100.0)
+                    error_threshold = int(error_threshold)
+                    performance_threshold = float(performance_threshold)
+                except (TypeError, ValueError) as e:
+                    logger.warning(
+                        f"Skipping feature {feature_name!r} in {config_file}: {e}"
+                    )
+                    continue
+                feature.state = state
+                feature.rollout_percentage = percentage
+                feature.error_threshold = error_threshold
+                feature.performance_threshold_ms = performance_threshold
 
     def is_enabled(
         self,
