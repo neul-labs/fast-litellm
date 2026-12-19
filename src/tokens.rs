@@ -94,11 +94,12 @@ impl EncodingCache {
     fn model_to_encoding(model: &str) -> &'static str {
         let model_lower = model.to_lowercase();
 
-        // o200k_base models (GPT-4o, o1 series) - use starts_with for safety
+        // Match GPT-4.1 before the broader GPT-4 prefix.
         if model_lower.starts_with("gpt-4o")
+            || model_lower == "gpt-4.1"
+            || model_lower.starts_with("gpt-4.1-")
+            || model_lower == "o1"
             || model_lower.starts_with("o1-")
-            || model_lower.starts_with("o1-preview")
-            || model_lower.starts_with("o1-mini")
         {
             return "o200k_base";
         }
