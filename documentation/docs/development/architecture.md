@@ -119,7 +119,7 @@ Records duration, input/output size, and success per operation. The `compare_imp
 | Tool | Role |
 |------|------|
 | `maturin` | Builds the PyO3 extension and packages wheels |
-| `pyo3` 0.24 | Python/Rust FFI |
+| `pyo3` 0.30 | Python/Rust FFI |
 | `cargo` | Rust dependency resolution and release profile (`lto = true`, `codegen-units = 1`, `strip = true`) |
 
 Prebuilt wheels are published for Linux (x86_64, aarch64), macOS (x86_64, ARM64), and Windows (x86_64) across Python 3.8–3.13. Rust is **not** required to install from PyPI.

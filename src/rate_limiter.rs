@@ -63,7 +63,7 @@ impl TokenBucket {
         // Rounded up to whole ms so the bucket never refills faster than
         // refill_rate; it is at most time_passed because tokens_to_add was
         // rounded down.
-        let time_used = (tokens_to_add * 1000 + rate - 1) / rate;
+        let time_used = (tokens_to_add * 1000).div_ceil(rate);
         (
             u64::try_from(tokens_to_add).unwrap_or(u64::MAX),
             u64::try_from(time_used).unwrap_or(time_passed),
