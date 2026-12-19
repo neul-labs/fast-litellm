@@ -109,3 +109,63 @@ def test_feature_config_variable_is_read(monkeypatch, key):
     monkeypatch.setenv(key, "/etc/fast-litellm/flags.json")
     FeatureFlagManager()
     assert seen == ["/etc/fast-litellm/flags.json"]
+
+
+def _write_config(tmp_path, features):
+    import json
+
+    path = tmp_path / "flags.json"
+    path.write_text(json.dumps({"features": features}))
+    return path
+
+
+def test_config_file_outside_cwd_is_applied(monkeypatch, tmp_path):
+    # tmp_path is outside the working directory, like /etc/fast-litellm/.
+    path = _write_config(
+        tmp_path,
+        {"rust_routing": {"state": "disabled", "rollout_percentage": 0}},
+    )
+    monkeypatch.setenv("FAST_LITELLM_FEATURE_CONFIG", str(path))
+    feature = _feature()
+    assert feature.state == FeatureState.DISABLED
+    assert feature.rollout_percentage == 0.0
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        {"state": "sometimes", "rollout_percentage": 10},
+        {"state": "canary", "rollout_percentage": "lots"},
+        {"state": "canary", "rollout_percentage": True},
+        "not-an-object",
+    ],
+)
+def test_invalid_config_entry_is_logged_and_skipped(
+    monkeypatch, tmp_path, caplog, entry
+):
+    default = _feature()
+    path = _write_config(
+        tmp_path,
+        {
+            "rust_routing": entry,
+            "rust_rate_limiting": {"state": "disabled"},
+        },
+    )
+    monkeypatch.setenv("FAST_LITELLM_FEATURE_CONFIG", str(path))
+    with caplog.at_level(logging.WARNING, logger="fast_litellm.feature_flags"):
+        manager = FeatureFlagManager()
+    feature = manager._features["rust_routing"]
+    assert (feature.state, feature.rollout_percentage) == (
+        default.state,
+        default.rollout_percentage,
+    )
+    # A bad entry does not stop the valid ones from applying.
+    assert manager._features["rust_rate_limiting"].state == FeatureState.DISABLED
+    assert "Skipping feature 'rust_routing'" in caplog.text
+
+
+def test_missing_config_file_is_logged(monkeypatch, tmp_path, caplog):
+    monkeypatch.setenv("FAST_LITELLM_FEATURE_CONFIG", str(tmp_path / "missing.json"))
+    with caplog.at_level(logging.WARNING, logger="fast_litellm.feature_flags"):
+        FeatureFlagManager()
+    assert "Failed to load feature config" in caplog.text
