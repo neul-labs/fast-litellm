@@ -22,6 +22,8 @@ These figures come from micro-benchmarks against equivalent thread-safe Python i
 
 > **Status:** Importing `fast_litellm` patches LiteLLM's `token_counter` and `Router` (tested with LiteLLM 1.83). The Rust rate limiter and connection pool are not yet wired into LiteLLM's own code paths; use them directly through the `fast_litellm` API ([#9](https://github.com/neul-labs/fast-litellm/issues/9)). The patched `token_counter` does not yet match LiteLLM's counts for message overhead, tools and images ([#11](https://github.com/neul-labs/fast-litellm/issues/11)).
 
+For plain text, `SimpleTokenCounter` uses `o200k_base` for GPT-4o, GPT-4.1 and o1 models, and `cl100k_base` for GPT-4 and GPT-3.5 Turbo.
+
 ## Installation
 
 ```bash
