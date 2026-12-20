@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Upgraded PyO3 from 0.24 to 0.30 to fix RUSTSEC-2026-0176 (out-of-bounds read in `PyList`/`PyTuple` iterator `nth`/`nth_back`) and RUSTSEC-2026-0177 (missing `Sync` bound on `PyCFunction::new_closure`)
 
 ### Changed
+- Rust token counting and routing are now opt-in. The wrappers default to LiteLLM because Rust token counts can omit message overhead, tools and images, and routing can be slower ([#11](https://github.com/neul-labs/fast-litellm/issues/11)). To restore either Rust implementation, set `FAST_LITELLM_RUST_TOKEN_COUNTING=true` or `FAST_LITELLM_RUST_ROUTING=true` before importing `fast_litellm`.
 - Minimum Rust toolchain for source builds is now 1.85 (required by PyO3 0.30)
 
 ## [0.1.10] - 2026-05-07

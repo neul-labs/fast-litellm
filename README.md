@@ -18,7 +18,7 @@ Fast LiteLLM is a drop-in Rust acceleration layer for LiteLLM that provides targ
 - **1.7x faster** token counting for large texts (100 x 1,000-character batch, direct API)
 - **Lock-free concurrent access** using DashMap for thread-safe operations
 
-These figures come from micro-benchmarks against equivalent thread-safe Python implementations (see [Performance Benchmarks](#performance-benchmarks)). Built with PyO3 and Rust, it installs alongside existing LiteLLM code with zero configuration required.
+These figures come from micro-benchmarks against equivalent thread-safe Python implementations (see [Performance Benchmarks](#performance-benchmarks)). Fast LiteLLM installs alongside LiteLLM. Rust token counting and routing are opt-in.
 
 > **Status:** Importing `fast_litellm` patches LiteLLM's `token_counter` and `Router` (tested with LiteLLM 1.83). The Rust rate limiter and connection pool are not yet wired into LiteLLM's own code paths; use them directly through the `fast_litellm` API ([#9](https://github.com/neul-labs/fast-litellm/issues/9)). Rust routing and token counting are opt-in. The Rust `token_counter` does not yet match LiteLLM's counts for message overhead, tools and images ([#11](https://github.com/neul-labs/fast-litellm/issues/11)).
 
@@ -138,7 +138,7 @@ For more deployment options (Docker, systemd, config files), see the [Proxy Inte
 
 ## Configuration
 
-Fast LiteLLM works out of the box with zero configuration. For advanced use cases, you can configure behavior via environment variables:
+By default, the wrappers use LiteLLM for token counting and routing. Set either flag before importing `fast_litellm` to enable its Rust implementation:
 
 ```bash
 # Opt in to either Rust implementation before importing fast_litellm

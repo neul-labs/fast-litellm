@@ -25,31 +25,19 @@ The router helps you:
 
 ## Basic Usage
 
-### Automatic Acceleration
+### Opt in to Rust routing
 
-Routing is automatically accelerated when you import `fast_litellm`:
+The `litellm.router.Router` wrapper uses LiteLLM by default. To try Rust routing, set the flag before importing `fast_litellm`:
+
+```bash
+export FAST_LITELLM_RUST_ROUTING=true
+```
 
 ```python
 import fast_litellm
-import litellm
+from fast_litellm.feature_flags import is_enabled
 
-# Configure multiple deployments
-litellm.model_list = [
-    {
-        "model_name": "gpt-4",
-        "litellm_params": {"model": "openai/gpt-4", "api_key": "key1"}
-    },
-    {
-        "model_name": "gpt-4",
-        "litellm_params": {"model": "azure/gpt-4", "api_key": "key2"}
-    },
-]
-
-# Routing is now accelerated
-response = litellm.completion(
-    model="gpt-4",
-    messages=[{"role": "user", "content": "Hello!"}]
-)
+print(is_enabled("rust_routing"))
 ```
 
 ### Direct API Access

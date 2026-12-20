@@ -114,9 +114,7 @@ Check if a feature is enabled.
 
 **Example:**
 ```python
-if fast_litellm.is_enabled("rust_routing"):
-    # Use Rust routing
-    pass
+print(fast_litellm.is_enabled("rust_routing"))
 ```
 
 ---
@@ -127,16 +125,24 @@ if fast_litellm.is_enabled("rust_routing"):
 fast_litellm.get_feature_status() -> Dict[str, Dict[str, Any]]
 ```
 
-Get status of all features.
+With the native extension loaded, `get_feature_status()` and `is_enabled()` report the separate Rust registry ([#29](https://github.com/neul-labs/fast-litellm/issues/29)). Without the extension, they use the Python feature manager.
 
-**Returns:**
+To inspect the Python wrappers' configuration in either case, use the manager directly:
+
 ```python
-{
-    "rust_routing": {"enabled": True, "errors": 0, "rollout_percentage": 100},
-    "rust_token_counting": {"enabled": True, "errors": 0, "rollout_percentage": 100},
-    "rust_rate_limiting": {"enabled": True, "errors": 0, "rollout_percentage": 100},
-    "rust_connection_pool": {"enabled": True, "errors": 0, "rollout_percentage": 100}
-}
+from fast_litellm.feature_flags import get_status
+
+features = get_status()["features"]
+for name in ("rust_routing", "rust_token_counting"):
+    flag = features[name]
+    print(name, flag["state"], flag["rollout_percentage"])
+```
+
+Default output:
+
+```text
+rust_routing disabled 0.0
+rust_token_counting disabled 0.0
 ```
 
 ---
@@ -472,8 +478,8 @@ class AdvancedRouter:
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `FAST_LITELLM_ENABLED` | `true` | Enable/disable all acceleration |
-| `FAST_LITELLM_RUST_ROUTING` | `true` | Enable Rust routing |
-| `FAST_LITELLM_RUST_TOKEN_COUNTING` | `true` | Enable Rust token counting |
+| `FAST_LITELLM_RUST_ROUTING` | `false` | Enable Rust routing |
+| `FAST_LITELLM_RUST_TOKEN_COUNTING` | `false` | Enable Rust token counting |
 | `FAST_LITELLM_RUST_RATE_LIMITING` | `true` | Enable Rust rate limiting |
 | `FAST_LITELLM_RUST_CONNECTION_POOLING` | `true` | Enable Rust connection pool |
 | `FAST_LITELLM_FEATURE_CONFIG` | - | Path to feature config file |

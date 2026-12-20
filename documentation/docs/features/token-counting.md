@@ -30,25 +30,20 @@ Token counting is essential for:
 
 ## Basic Usage
 
-### Automatic Acceleration
+### Opt in to Rust token counting
 
-Token counting is automatically accelerated when you import `fast_litellm`:
+The wrapper uses LiteLLM by default. Rust counts can omit message overhead, tools and images ([#11](https://github.com/neul-labs/fast-litellm/issues/11)). To try Rust for plain text, set the flag before importing `fast_litellm`:
+
+```bash
+export FAST_LITELLM_RUST_TOKEN_COUNTING=true
+```
 
 ```python
 import fast_litellm
 import litellm
 
-# Token counting is now accelerated
-tokens = litellm.encode(model="gpt-3.5-turbo", text="Hello, world!")
-print(f"Token count: {len(tokens)}")
-
-# Count tokens in messages
-messages = [
-    {"role": "system", "content": "You are a helpful assistant."},
-    {"role": "user", "content": "What is Python?"},
-]
-count = litellm.token_counter(model="gpt-3.5-turbo", messages=messages)
-print(f"Message tokens: {count}")
+count = litellm.token_counter(model="gpt-3.5-turbo", text="Hello, world!")
+print(count)
 ```
 
 ### Direct API Access
