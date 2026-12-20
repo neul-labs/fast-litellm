@@ -244,11 +244,20 @@ class TestPricingIntegration:
 
     def test_unknown_model_error(self):
         """An unmapped model should raise the expected LiteLLM error"""
-        from litellm import get_model_info
-        from litellm.exceptions import ModelNotMappedError
+        from litellm import exceptions, get_model_info
 
-        with pytest.raises(ModelNotMappedError):
+        # LiteLLM 1.83.7 on Python 3.9 predates ModelNotMappedError.
+        expected = getattr(exceptions, "ModelNotMappedError", Exception)
+        with pytest.raises(
+            expected, match=r"^This model isn't mapped yet\. model=unknown-model-xyz,"
+        ) as exc:
             get_model_info("unknown-model-xyz")
+        assert type(exc.value) is expected
+        if expected is Exception:
+            # Older LiteLLM wraps all lookup failures in the same exception.
+            cause = exc.value.__context__
+            assert type(cause) is ValueError
+            assert str(cause).startswith("This model isn't mapped yet.")
 
 
 if __name__ == "__main__":
