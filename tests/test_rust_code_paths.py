@@ -1,8 +1,5 @@
 """
-Test that Fast LiteLLM Rust code paths are actually executed.
-
-These tests verify that when LiteLLM functions are called,
-the Rust implementations are used instead of Python.
+Test LiteLLM integration and optional Rust code paths.
 """
 
 import os
@@ -24,7 +21,7 @@ except (ImportError, TypeError) as e:
 
 
 class TestRustTokenCounting:
-    """Test that Rust token counting is used"""
+    """Check token counting with the default policy"""
 
     def test_token_counter_import(self):
         """Verify token counter can be imported"""
@@ -33,45 +30,38 @@ class TestRustTokenCounting:
         assert token_counter is not None
 
     def test_encode_tokens(self):
-        """Test token encoding (should use Rust if enabled)"""
-        try:
-            from litellm import decode, encode
+        """Test token encoding and decoding"""
+        from litellm import decode, encode
 
-            # Simple token counting test
-            text = "Hello, world! This is a test."
-            tokens = encode(model="gpt-3.5-turbo", text=text)
+        # Simple token counting test
+        text = "Hello, world! This is a test."
+        tokens = encode(model="gpt-3.5-turbo", text=text)
 
-            assert isinstance(tokens, list), "Tokens should be a list"
-            assert len(tokens) > 0, "Should have encoded some tokens"
-            print(f"✓ Encoded {len(tokens)} tokens with Rust acceleration")
+        assert isinstance(tokens, list), "Tokens should be a list"
+        assert len(tokens) > 0, "Should have encoded some tokens"
 
-            # Test decoding
-            decoded = decode(model="gpt-3.5-turbo", tokens=tokens)
-            assert decoded == text, "Decoded text should match original"
-            print("✓ Decoded tokens correctly")
-
-        except Exception as e:
-            # Token counting might not be fully implemented yet
-            print(f"Token counting test skipped: {e}")
+        # Test decoding
+        decoded = decode(model="gpt-3.5-turbo", tokens=tokens)
+        assert decoded == text, "Decoded text should match original"
+        print("✓ Decoded tokens correctly")
 
     def test_token_counter_with_messages(self):
         """Test token counting for messages"""
-        try:
-            from litellm import token_counter
+        from litellm import token_counter
 
-            messages = [
-                {"role": "system", "content": "You are a helpful assistant."},
-                {"role": "user", "content": "Hello!"},
-            ]
+        messages = [
+            {"role": "system", "content": "You are a helpful assistant."},
+            {"role": "user", "content": "Hello!"},
+        ]
 
-            count = token_counter(model="gpt-3.5-turbo", messages=messages)
+        count = token_counter(model="gpt-3.5-turbo", messages=messages)
 
-            assert isinstance(count, int), "Token count should be an integer"
-            assert count > 0, "Should count some tokens"
-            print(f"✓ Counted {count} tokens in messages")
-
-        except Exception as e:
-            print(f"Message token counting test skipped: {e}")
+        assert isinstance(count, int), "Token count should be an integer"
+        assert count > 0, "Should count some tokens"
+        assert count == token_counter.__wrapped__(
+            model="gpt-3.5-turbo", messages=messages
+        )
+        print(f"✓ Counted {count} tokens in messages")
 
 
 class TestRustModelInfo:
@@ -130,14 +120,11 @@ class TestPerformanceMonitoring:
         # Do some operations
         from litellm import token_counter
 
-        try:
-            for _ in range(5):
-                token_counter(
-                    model="gpt-3.5-turbo",
-                    messages=[{"role": "user", "content": "test"}],
-                )
-        except Exception as e:
-            print(f"Token counting: {e}")
+        for _ in range(5):
+            token_counter(
+                model="gpt-3.5-turbo",
+                messages=[{"role": "user", "content": "test"}],
+            )
 
         # Get updated stats
         updated_stats = fast_litellm.get_performance_stats()
@@ -148,12 +135,11 @@ class TestPerformanceMonitoring:
 
     def test_compare_implementations(self):
         """Test implementation comparison"""
-        try:
-            comparison = fast_litellm.compare_implementations()
-            assert isinstance(comparison, dict)
-            print(f"Implementation comparison: {list(comparison.keys())}")
-        except Exception as e:
-            print(f"Comparison test skipped: {e}")
+        fast_litellm.record_performance("test_rust", "count", 1.0)
+        fast_litellm.record_performance("test_python", "count", 2.0)
+        comparison = fast_litellm.compare_implementations("test_rust", "test_python")
+        assert comparison["speedup"] == 2.0
+        print(f"Implementation comparison: {list(comparison.keys())}")
 
 
 class TestFeatureFlags:
@@ -180,7 +166,7 @@ class TestFeatureFlags:
         assert isinstance(status, dict)
         assert "rust_token_counting" in status
 
-        # Check token counting status (should be enabled based on earlier output)
+        # Check token counting status
         tc_status = status["rust_token_counting"]
         assert "enabled" in tc_status
         assert "error_count" in tc_status
@@ -256,19 +242,13 @@ class TestPricingIntegration:
             assert status["models_loaded"] > 0, "Should have loaded some models"
             print(f"✓ Loaded {status['models_loaded']} models from pricing JSON")
 
-    def test_pricing_fallback_for_unknown(self):
-        """Test that unknown models use fallback pricing"""
-        # This tests that the fallback mechanism works
-        # The actual pricing lookups go through litellm.utils
-        try:
-            from litellm import get_model_info
+    def test_unknown_model_error(self):
+        """An unmapped model should raise the expected LiteLLM error"""
+        from litellm import get_model_info
+        from litellm.exceptions import ModelNotMappedError
 
-            # This should work even for unknown models
-            info = get_model_info("unknown-model-xyz")
-            print(f"✓ Model info for unknown model: {info}")
-        except Exception as e:
-            # Some errors are expected for truly unknown models
-            print(f"✓ Expected error for unknown model: {type(e).__name__}")
+        with pytest.raises(ModelNotMappedError):
+            get_model_info("unknown-model-xyz")
 
 
 if __name__ == "__main__":

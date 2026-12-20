@@ -123,12 +123,12 @@ def test_config_file_outside_cwd_is_applied(monkeypatch, tmp_path):
     # tmp_path is outside the working directory, like /etc/fast-litellm/.
     path = _write_config(
         tmp_path,
-        {"rust_routing": {"state": "disabled", "rollout_percentage": 0}},
+        {"rust_routing": {"state": "enabled", "rollout_percentage": 100}},
     )
     monkeypatch.setenv("FAST_LITELLM_FEATURE_CONFIG", str(path))
     feature = _feature()
-    assert feature.state == FeatureState.DISABLED
-    assert feature.rollout_percentage == 0.0
+    assert feature.state == FeatureState.ENABLED
+    assert feature.rollout_percentage == 100.0
 
 
 @pytest.mark.parametrize(
@@ -169,3 +169,24 @@ def test_missing_config_file_is_logged(monkeypatch, tmp_path, caplog):
     with caplog.at_level(logging.WARNING, logger="fast_litellm.feature_flags"):
         FeatureFlagManager()
     assert "Failed to load feature config" in caplog.text
+
+
+@pytest.mark.parametrize("name", ["rust_routing", "rust_token_counting"])
+@pytest.mark.parametrize("partial_config", [False, True])
+def test_rust_patches_are_opt_in(monkeypatch, tmp_path, name, partial_config):
+    if partial_config:
+        config = _write_config(tmp_path, {name: {"error_threshold": 7}})
+        monkeypatch.setenv("FAST_LITELLM_FEATURE_CONFIG", str(config))
+    manager = FeatureFlagManager()
+    assert not manager.is_enabled(name)
+    assert manager._features[name].state == FeatureState.DISABLED
+
+
+@pytest.mark.parametrize("name", ["rust_routing", "rust_token_counting"])
+def test_explicit_rust_opt_in(monkeypatch, name, tmp_path):
+    monkeypatch.setenv(f"FAST_LITELLM_{name.upper()}", "true")
+    assert FeatureFlagManager().is_enabled(name)
+    monkeypatch.delenv(f"FAST_LITELLM_{name.upper()}")
+    config = _write_config(tmp_path, {name: {"state": "enabled"}})
+    monkeypatch.setenv("FAST_LITELLM_FEATURE_CONFIG", str(config))
+    assert FeatureFlagManager().is_enabled(name)
