@@ -145,14 +145,15 @@ all-benchmarks:  ## Run all benchmark types
 
 # Code quality targets
 .PHONY: format lint type-check quality
-format:  ## Format code with black
-	@echo "Formatting code with black..."
-	black fast_litellm/ tests/ scripts/
+format:  ## Format code with ruff (same paths as CI)
+	@echo "Formatting code with ruff..."
+	ruff check --fix fast_litellm/ tests/
+	ruff format fast_litellm/ tests/ scripts/ examples/
 
 lint:  ## Lint code with ruff
 	@echo "Linting code with ruff..."
-	ruff check fast_litellm/ tests/ scripts/
-	ruff format --check fast_litellm/ tests/ scripts/
+	ruff check fast_litellm/ tests/
+	ruff format --check fast_litellm/ tests/ scripts/ examples/
 
 type-check:  ## Run type checking with mypy
 	@echo "Running type checking with mypy..."
