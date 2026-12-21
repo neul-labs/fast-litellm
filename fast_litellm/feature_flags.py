@@ -98,16 +98,16 @@ class FeatureFlagManager:
         default_features = {
             "rust_routing": FeatureConfig(
                 name="rust_routing",
-                state=FeatureState.ENABLED,
-                rollout_percentage=100.0,
+                state=FeatureState.DISABLED,
+                rollout_percentage=0.0,
                 fallback_on_error=True,
                 error_threshold=10,
                 performance_threshold_ms=500.0,
             ),
             "rust_token_counting": FeatureConfig(
                 name="rust_token_counting",
-                state=FeatureState.ENABLED,
-                rollout_percentage=100.0,
+                state=FeatureState.DISABLED,
+                rollout_percentage=0.0,
                 fallback_on_error=True,
                 error_threshold=5,
                 performance_threshold_ms=100.0,

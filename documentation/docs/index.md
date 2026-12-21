@@ -2,7 +2,7 @@
 
 **High-performance Rust acceleration for LiteLLM**
 
-Fast LiteLLM is a drop-in acceleration layer that provides significant performance improvements for [LiteLLM](https://github.com/BerriAI/litellm) operations. Built with Rust and PyO3, it seamlessly integrates with existing code with zero configuration required.
+Fast LiteLLM provides Rust implementations of selected [LiteLLM](https://github.com/BerriAI/litellm) operations. Token counting and routing use LiteLLM by default.
 
 Created by **Dipankar Sarkar** ([me@dipankar.name](mailto:me@dipankar.name)) at [Neul Labs](https://fast-litellm.neullabs.com).
 
@@ -18,21 +18,20 @@ Created by **Dipankar Sarkar** ([me@dipankar.name](mailto:me@dipankar.name)) at 
 ## Quick Start
 
 ```python
-import fast_litellm  # Enable acceleration
+import fast_litellm  # Install wrappers before importing LiteLLM
 import litellm
 
-# All LiteLLM operations now use Rust acceleration
 response = litellm.completion(
     model="gpt-3.5-turbo",
     messages=[{"role": "user", "content": "Hello!"}]
 )
 ```
 
-That's it! Just import `fast_litellm` before `litellm` and acceleration is automatically applied.
+To opt in, set `FAST_LITELLM_RUST_TOKEN_COUNTING=true` or `FAST_LITELLM_RUST_ROUTING=true` before importing `fast_litellm`.
 
 ## Features
 
-- **Zero Configuration** - Works automatically on import
+- **Independent feature flags** - Enable Rust token counting and routing separately
 - **Production Safe** - Built-in feature flags, monitoring, and automatic fallback
 - **Performance Monitoring** - Real-time metrics and optimization recommendations
 - **Gradual Rollout** - Support for canary deployments and percentage-based rollout

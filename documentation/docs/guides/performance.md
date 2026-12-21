@@ -99,14 +99,12 @@ limiter = SimpleRateLimiter(requests_per_minute=100)
 
 ### 5. Feature Selection
 
-Disable features that don't benefit your workload:
+Start with LiteLLM's default implementations. To benchmark a Rust alternative, set one flag at a time before starting your application:
 
 ```bash
-# If routing overhead outweighs benefits
-export FAST_LITELLM_RUST_ROUTING=false
-
-# If only processing small texts
-export FAST_LITELLM_RUST_TOKEN_COUNTING=false
+export FAST_LITELLM_RUST_ROUTING=true
+# Or, in a fresh shell:
+export FAST_LITELLM_RUST_TOKEN_COUNTING=true
 ```
 
 ## Benchmarking Your Setup

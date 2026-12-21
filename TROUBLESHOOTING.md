@@ -74,10 +74,10 @@ print(fast_litellm.health_check())  # Should show rust_available: true
    import litellm
    ```
 
-2. Check feature flags:
+2. Check the feature flags used by the Python wrappers:
    ```python
-   from fast_litellm import get_feature_status
-   print(get_feature_status())
+   from fast_litellm.feature_flags import get_status
+   print(get_status()["features"])
    ```
 
 3. Verify patch status:
@@ -137,8 +137,8 @@ print(stats)
 | Variable | Description | Default |
 |----------|-------------|---------|
 | `FAST_LITELLM_ENABLED` | Set to `false` to disable all Rust acceleration | `true` |
-| `FAST_LITELLM_RUST_ROUTING` | Control routing feature | `enabled` |
-| `FAST_LITELLM_RUST_TOKEN_COUNTING` | Control token counting | `enabled` |
+| `FAST_LITELLM_RUST_ROUTING` | Control routing feature | `disabled` |
+| `FAST_LITELLM_RUST_TOKEN_COUNTING` | Control token counting | `disabled` |
 | `FAST_LITELLM_RUST_RATE_LIMITING` | Control rate limiting | `enabled` |
 | `FAST_LITELLM_RUST_CONNECTION_POOLING` | Control connection pooling | `enabled` |
 | `FAST_LITELLM_FEATURE_CONFIG` | Path to a JSON feature flag config file | None |
