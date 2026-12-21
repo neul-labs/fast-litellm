@@ -1,6 +1,6 @@
 # Contributing to Fast LiteLLM
 
-Thank you for your interest in contributing! Fast LiteLLM is maintained by Dipankar Sarkar at Neul Labs (me@dipankar.name) — feel free to reach out with questions.
+Thank you for your interest in contributing! Fast LiteLLM is maintained by Dipankar Sarkar at Neul Labs. Questions are welcome in [Discussions](https://github.com/neul-labs/fast-litellm/discussions) or as an issue.
 
 ## Development Setup
 

@@ -4,7 +4,7 @@
 
 Fast LiteLLM provides Rust implementations of selected [LiteLLM](https://github.com/BerriAI/litellm) operations. Token counting and routing use LiteLLM by default.
 
-Created by **Dipankar Sarkar** ([me@dipankar.name](mailto:me@dipankar.name)) at [Neul Labs](https://fast-litellm.neullabs.com).
+Created by **Dipankar Sarkar** at [Neul Labs](https://fast-litellm.neullabs.com).
 
 ## Key Benefits
 

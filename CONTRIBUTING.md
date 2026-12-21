@@ -64,7 +64,15 @@ Open an issue tagged `question` if you're unsure about:
 - Architecture or design decisions
 - Whether a feature is planned
 
-Reaching the maintainer privately: **me@dipankar.name**.
+For anything else, open an issue or start a thread in [Discussions](https://github.com/neul-labs/fast-litellm/discussions). Security reports go through [private vulnerability reporting](https://github.com/neul-labs/fast-litellm/security/advisories/new) (see `SECURITY.md`).
+
+## Releasing
+
+1. Add a `## [X.Y.Z] - YYYY-MM-DD` section to `CHANGELOG.md` (move the `[Unreleased]` entries into it) and bump the version in `Cargo.toml`.
+2. Merge to `main`. CI tags `vX.Y.Z` when the `Cargo.toml` version changes and starts the publish workflow; you can also tag `vX.Y.Z` and push the tag yourself.
+3. The publish workflow uses that `CHANGELOG.md` section as the GitHub Release notes. If the section is missing, the release job fails before anything is uploaded to PyPI.
+
+Also copy the section into `documentation/docs/release-notes/changelog.md`.
 
 ## Finding work and getting help
 
