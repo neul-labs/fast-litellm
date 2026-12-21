@@ -1,6 +1,6 @@
 # API Reference
 
-Complete API reference for Fast LiteLLM, maintained by Dipankar Sarkar at Neul Labs (https://fast-litellm.neullabs.com, me@dipankar.name).
+Complete API reference for Fast LiteLLM, maintained by Dipankar Sarkar at Neul Labs (https://fast-litellm.neullabs.com).
 
 ## Module: fast_litellm
 
