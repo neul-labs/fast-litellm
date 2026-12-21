@@ -99,13 +99,13 @@ limiter = SimpleRateLimiter(requests_per_minute=100)
 
 ### 5. Feature Selection
 
-Start with LiteLLM's default implementations. To benchmark a Rust alternative, set one flag at a time before starting your application:
+Start with LiteLLM's default implementations. To benchmark the Rust router, set its flag before starting your application:
 
 ```bash
 export FAST_LITELLM_RUST_ROUTING=true
-# Or, in a fresh shell:
-export FAST_LITELLM_RUST_TOKEN_COUNTING=true
 ```
+
+Token counting is not patched into LiteLLM ([#56](https://github.com/neul-labs/fast-litellm/issues/56)); call `SimpleTokenCounter` directly to count plain text.
 
 ## Benchmarking Your Setup
 

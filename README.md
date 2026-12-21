@@ -5,7 +5,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python Versions](https://img.shields.io/pypi/pyversions/fast-litellm.svg)](https://pypi.org/project/fast-litellm/)
 
-**Rust acceleration for [LiteLLM](https://github.com/BerriAI/litellm).** Lock-free connection pooling, rate limiting and token counting built in Rust with PyO3, plus import-time patching of LiteLLM's token counter and router.
+**Rust acceleration for [LiteLLM](https://github.com/BerriAI/litellm).** Lock-free connection pooling, rate limiting and token counting built in Rust with PyO3, plus opt-in, import-time patching of LiteLLM's router.
 
 **Links:** [Website](https://fast-litellm.neullabs.com) · [Docs](https://docs.neullabs.com/fast-litellm) · [GitHub](https://github.com/neul-labs/fast-litellm)
 
@@ -18,9 +18,9 @@ Fast LiteLLM is a drop-in Rust acceleration layer for LiteLLM that provides targ
 - **1.7x faster** token counting for large texts (100 x 1,000-character batch, direct API)
 - **Lock-free concurrent access** using DashMap for thread-safe operations
 
-These figures come from micro-benchmarks against equivalent thread-safe Python implementations (see [Performance Benchmarks](#performance-benchmarks)). Fast LiteLLM installs alongside LiteLLM. Rust token counting and routing are opt-in.
+These figures come from micro-benchmarks against equivalent thread-safe Python implementations (see [Performance Benchmarks](#performance-benchmarks)). Fast LiteLLM installs alongside LiteLLM. Rust routing is opt-in. `litellm.token_counter` is never replaced.
 
-> **Status:** Importing `fast_litellm` patches LiteLLM's `token_counter` and `Router` (tested with LiteLLM 1.83). The Rust rate limiter and connection pool are not yet wired into LiteLLM's own code paths; use them directly through the `fast_litellm` API ([#9](https://github.com/neul-labs/fast-litellm/issues/9)). Rust routing and token counting are opt-in. The Rust `token_counter` does not yet match LiteLLM's counts for message overhead, tools and images ([#11](https://github.com/neul-labs/fast-litellm/issues/11)).
+> **Status:** Importing `fast_litellm` can patch LiteLLM's `Router` when `FAST_LITELLM_RUST_ROUTING` is set (tested with LiteLLM 1.83). The Rust rate limiter and connection pool are not yet wired into LiteLLM's own code paths; use them directly through the `fast_litellm` API ([#9](https://github.com/neul-labs/fast-litellm/issues/9)). `litellm.token_counter` is always LiteLLM's own: the Rust counter counts plain text only and gives different results for messages, tools and images, so it is a standalone API (`SimpleTokenCounter`) and is not patched into LiteLLM ([#56](https://github.com/neul-labs/fast-litellm/issues/56)).
 
 For plain text, `SimpleTokenCounter` uses `o200k_base` for GPT-4o, GPT-4.1 and o1 models, and `cl100k_base` for GPT-4 and GPT-3.5 Turbo.
 
@@ -40,14 +40,14 @@ pip install fast-litellm
 import fast_litellm  # Install wrappers before importing LiteLLM
 import litellm
 
-# Token counting and routing use LiteLLM by default.
+# Token counting always uses LiteLLM; routing does by default.
 response = litellm.completion(
     model="gpt-3.5-turbo",
     messages=[{"role": "user", "content": "Hello!"}]
 )
 ```
 
-To try Rust token counting or routing, set the corresponding [feature flag](#configuration) before import. The rate limiter and connection pool are standalone APIs; see the [API Reference](docs/api.md).
+To try Rust routing, set its [feature flag](#configuration) before import. The token counter, rate limiter and connection pool are standalone APIs; see the [API Reference](docs/api.md).
 
 ## Architecture
 
@@ -73,7 +73,7 @@ The acceleration uses PyO3 to create Python extensions from Rust code:
 
 ## Features
 
-- **Opt-in acceleration**: Enable Rust routing and token counting independently
+- **Opt-in acceleration**: Enable Rust routing with a feature flag
 - **Production Safe**: Built-in feature flags, monitoring, and automatic fallback to Python
 - **Performance Monitoring**: Real-time metrics and optimization recommendations
 - **Gradual Rollout**: Support for canary deployments and percentage-based feature rollout
@@ -92,7 +92,7 @@ Micro-benchmarks comparing the Rust components with equivalent thread-safe Pytho
 | **High-Cardinality Rate Limits** | **1.1x faster** | Many unique API keys/users |
 | Concurrent Connection Pool | **1.2x faster** | Multi-threaded workloads |
 | Concurrent Rate Limiting (8 threads) | 0.7x (Python faster) | Multi-threaded request throttling |
-| Token Counting (patched `token_counter`) | 0.5x (Python faster) | Use the direct API for large texts |
+| Token Counting (patched `token_counter`, removed in [#56](https://github.com/neul-labs/fast-litellm/issues/56)) | 0.5x (Python faster) | Use the direct API for large texts |
 | Routing | 0.4x (Python faster) | Model selection (FFI overhead) |
 | Concurrent Routing (8 threads) | 0.6x (Python faster) | Model selection (FFI overhead) |
 
@@ -138,12 +138,11 @@ For more deployment options (Docker, systemd, config files), see the [Proxy Inte
 
 ## Configuration
 
-By default, the wrappers use LiteLLM for token counting and routing. Set either flag before importing `fast_litellm` to enable its Rust implementation:
+By default, routing uses LiteLLM. Set the flag before importing `fast_litellm` to enable the Rust router. `FAST_LITELLM_RUST_TOKEN_COUNTING` no longer changes `litellm.token_counter` ([#56](https://github.com/neul-labs/fast-litellm/issues/56)); use `SimpleTokenCounter` directly instead.
 
 ```bash
-# Opt in to either Rust implementation before importing fast_litellm
+# Opt in to the Rust router before importing fast_litellm
 export FAST_LITELLM_RUST_ROUTING=true
-export FAST_LITELLM_RUST_TOKEN_COUNTING=true
 
 # Gradual rollout (10% of traffic)
 export FAST_LITELLM_BATCH_TOKEN_COUNTING=canary:10
