@@ -67,8 +67,8 @@ uv run maturin develop --release
 4. Format and lint:
    ```bash
    # Python
-   uv run black fast_litellm/ tests/
-   uv run isort fast_litellm/ tests/
+   uv run ruff check --fix fast_litellm/ tests/
+   uv run ruff format fast_litellm/ tests/
 
    # Rust
    cargo fmt
@@ -89,8 +89,8 @@ uv run maturin develop --release
 - Use `#[pyclass]` and `#[pymethods]` for Python bindings
 
 ### Python
-- Format with `black` (line length: 88)
-- Sort imports with `isort`
+- Format with `ruff format` (line length: 88)
+- Lint and sort imports with `ruff check --fix`
 - Add type hints to public APIs
 - Use Google-style docstrings
 

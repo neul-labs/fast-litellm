@@ -59,8 +59,8 @@ uv run maturin develop --release
 
 4. Format and lint:
    ```bash
-   uv run black fast_litellm/ tests/
-   uv run isort fast_litellm/ tests/
+   uv run ruff check --fix fast_litellm/ tests/
+   uv run ruff format fast_litellm/ tests/
    cargo fmt
    cargo clippy
    ```
@@ -81,8 +81,8 @@ uv run maturin develop --release
 
 ### Python
 
-- Format with `black` (line length: 88)
-- Sort imports with `isort`
+- Format with `ruff format` (line length: 88)
+- Lint and sort imports with `ruff check --fix`
 - Add type hints to public APIs
 - Use Google-style docstrings
 
@@ -148,7 +148,7 @@ fn _rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
 Before opening a PR:
 
 - Run the full test suite
-- Ensure code is formatted (`cargo fmt`, `black`, `isort`)
+- Ensure code is formatted (`cargo fmt`, `ruff format`, `ruff check`)
 - Run benchmarks; confirm no significant regressions
 - Update documentation under `documentation/docs/` when behaviour changes
 - Add tests for new functionality
