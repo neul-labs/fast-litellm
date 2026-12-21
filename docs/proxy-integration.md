@@ -279,7 +279,6 @@ Configure which Rust components are active via environment variables:
 ```bash
 # Enable all Rust acceleration (default)
 export FAST_LITELLM_RUST_ROUTING=enabled
-export FAST_LITELLM_RUST_TOKEN_COUNTING=enabled
 export FAST_LITELLM_RUST_RATE_LIMITING=enabled
 export FAST_LITELLM_RUST_CONNECTION_POOLING=enabled
 

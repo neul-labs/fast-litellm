@@ -27,7 +27,7 @@ response = litellm.completion(
 )
 ```
 
-To opt in, set `FAST_LITELLM_RUST_TOKEN_COUNTING=true` or `FAST_LITELLM_RUST_ROUTING=true` before importing `fast_litellm`.
+To opt in to the Rust router, set `FAST_LITELLM_RUST_ROUTING=true` before importing `fast_litellm`. `litellm.token_counter` is never replaced ([#56](https://github.com/neul-labs/fast-litellm/issues/56)).
 
 ## Features
 

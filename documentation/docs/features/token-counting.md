@@ -30,21 +30,11 @@ Token counting is essential for:
 
 ## Basic Usage
 
-### Opt in to Rust token counting
+### `litellm.token_counter` is not replaced
 
-The wrapper uses LiteLLM by default. Rust counts can omit message overhead, tools and images ([#11](https://github.com/neul-labs/fast-litellm/issues/11)). To try Rust for plain text, set the flag before importing `fast_litellm`:
+`litellm.token_counter` always runs LiteLLM's own counter. LiteLLM counts message framing, tools, tool choice, images, PDFs and custom tokenizers, and samples very long texts; the Rust counter counts plain text only, so it gave different results ([#56](https://github.com/neul-labs/fast-litellm/issues/56)). `FAST_LITELLM_RUST_TOKEN_COUNTING` no longer patches LiteLLM; setting it only logs a warning.
 
-```bash
-export FAST_LITELLM_RUST_TOKEN_COUNTING=true
-```
-
-```python
-import fast_litellm
-import litellm
-
-count = litellm.token_counter(model="gpt-3.5-turbo", text="Hello, world!")
-print(count)
-```
+`SimpleTokenCounter` counts plain text with the model's tiktoken encoding. It is not a drop-in replacement for `litellm.token_counter`: for chat messages, tools or images, use LiteLLM's counter.
 
 ### Direct API Access
 

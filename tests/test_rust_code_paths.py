@@ -58,9 +58,13 @@ class TestRustTokenCounting:
 
         assert isinstance(count, int), "Token count should be an integer"
         assert count > 0, "Should count some tokens"
-        assert count == token_counter.__wrapped__(
-            model="gpt-3.5-turbo", messages=messages
+        # fast_litellm never replaces litellm.token_counter (#56).
+        from litellm.litellm_core_utils.token_counter import (
+            token_counter as litellm_token_counter,
         )
+
+        assert not hasattr(token_counter, "__wrapped__")
+        assert count == litellm_token_counter(model="gpt-3.5-turbo", messages=messages)
         print(f"✓ Counted {count} tokens in messages")
 
 

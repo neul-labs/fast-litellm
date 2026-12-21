@@ -138,7 +138,7 @@ print(stats)
 |----------|-------------|---------|
 | `FAST_LITELLM_ENABLED` | Set to `false` to disable all Rust acceleration | `true` |
 | `FAST_LITELLM_RUST_ROUTING` | Control routing feature | `disabled` |
-| `FAST_LITELLM_RUST_TOKEN_COUNTING` | Control token counting | `disabled` |
+| `FAST_LITELLM_RUST_TOKEN_COUNTING` | No longer patches `litellm.token_counter` (#56); logs a warning if set | `disabled` |
 | `FAST_LITELLM_RUST_RATE_LIMITING` | Control rate limiting | `enabled` |
 | `FAST_LITELLM_RUST_CONNECTION_POOLING` | Control connection pooling | `enabled` |
 | `FAST_LITELLM_FEATURE_CONFIG` | Path to a JSON feature flag config file | None |

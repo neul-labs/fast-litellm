@@ -486,59 +486,18 @@ def enhanced_apply_acceleration(rust_extensions_module) -> bool:
         ):
             success_count += 1
 
-    # Patch token counting with feature flag
-    if hasattr(_rust, "SimpleTokenCounter"):
-        # Create a counter instance
-        counter = _rust.SimpleTokenCounter(4096)
-
-        # Create wrapper function that adapts LiteLLM's signature to our Rust function
-        def rust_token_counter(model=None, messages=None, text=None, **kwargs):
-            """Rust-accelerated token counter that matches LiteLLM's signature."""
-            if text is not None:
-                # Direct text provided
-                return counter.count_tokens(text, model)
-
-            if messages is not None:
-                # Extract text from messages
-                total_tokens = 0
-                for msg in messages:
-                    if isinstance(msg, dict):
-                        content = msg.get("content", "")
-                        if isinstance(content, str):
-                            total_tokens += counter.count_tokens(content, model)
-                        elif isinstance(content, list):
-                            # Handle content lists (for multimodal)
-                            for part in content:
-                                if (
-                                    isinstance(part, dict)
-                                    and part.get("type") == "text"
-                                ):
-                                    total_tokens += counter.count_tokens(
-                                        part.get("text", ""), model
-                                    )
-                return total_tokens
-
-            return 0
-
-        # Patch both litellm.utils.token_counter AND litellm.token_counter
-        total_patches += 1
-        if enhanced_patch_function(
-            "litellm.utils",
-            "token_counter",
-            rust_token_counter,
-            "rust_token_counting",
-        ):
-            success_count += 1
-
-        # Also patch the top-level litellm.token_counter
-        total_patches += 1
-        if enhanced_patch_function(
-            "litellm",
-            "token_counter",
-            rust_token_counter,
-            "rust_token_counting",
-        ):
-            success_count += 1
+    # Token counting is not patched. LiteLLM's token_counter counts message
+    # framing, tools, images, PDFs and custom tokenizers, and extrapolates long
+    # texts; the Rust counter only counts plain text, so replacing
+    # litellm.token_counter changed the counts users rely on (#11, #56). The
+    # Rust counter stays available as fast_litellm.SimpleTokenCounter.
+    if is_enabled("rust_token_counting"):
+        logger.warning(
+            "FAST_LITELLM_RUST_TOKEN_COUNTING no longer replaces "
+            "litellm.token_counter, because the Rust counter's results differ "
+            "from LiteLLM's. Use fast_litellm.SimpleTokenCounter directly to "
+            "count plain text with tiktoken encodings."
+        )
 
     # Patch rate limiting
     if hasattr(_rust, "SimpleRateLimiter"):
