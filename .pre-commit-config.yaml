@@ -11,7 +11,7 @@ repos:
 
       - id: ruff-format
         name: Check ruff formatting
-        entry: uv run ruff format --check fast_litellm/ tests/
+        entry: uv run ruff format --check fast_litellm/ tests/ scripts/ examples/
         language: system
         pass_filenames: false
         types: [python]

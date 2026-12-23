@@ -73,9 +73,6 @@ dev = [
     "pytest-xdist>=3.0.0",
 
     # Code quality
-    "black>=23.0.0",
-    "isort>=5.12.0",
-    "flake8>=6.0.0",
     "mypy>=1.0.0",
     "ruff>=0.1.0",
 
@@ -109,31 +106,6 @@ features = ["pyo3/extension-module"]
 interpreter = ["python3.9", "python3.10", "python3.11", "python3.12", "python3.13"]
 
 # Tool configurations
-[tool.black]
-line-length = 88
-target-version = ['py38', 'py39', 'py310', 'py311', 'py312']
-include = '\.pyi?$'
-extend-exclude = '''
-/(
-  # directories
-  \.eggs
-  | \.git
-  | \.hg
-  | \.mypy_cache
-  | \.tox
-  | \.venv
-  | build
-  | dist
-  | target
-)/
-'''
-
-[tool.isort]
-profile = "black"
-multi_line_output = 3
-line_length = 88
-known_first_party = ["fast_litellm"]
-
 [tool.mypy]
 python_version = "3.9"
 warn_return_any = false
@@ -220,7 +192,7 @@ select = [
     "UP", # pyupgrade
 ]
 ignore = [
-    "E501",  # line too long, handled by black
+    "E501",  # line too long, handled by ruff format
     "B008",  # do not perform function calls in argument defaults
     "C901",  # too complex
 ]
@@ -228,25 +200,6 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 "__init__.py" = ["F401"]
 "tests/*" = ["B011"]
-
-[tool.flake8]
-max-line-length = 120
-extend-ignore = ["E203", "E501", "W503"]
-exclude = [
-    ".git",
-    ".venv",
-    "__pycache__",
-    "build",
-    "dist",
-    "*.egg-info",
-    ".litellm",
-    "archive",
-    "*/archive/*",
-]
-per-file-ignores = [
-    "__init__.py:F401,F403",
-    "tests/*.py:E402,F401",
-]
 
 [dependency-groups]
 dev = [

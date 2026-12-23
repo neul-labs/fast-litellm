@@ -71,16 +71,13 @@ cargo test --lib core
 
 ### Code Quality
 ```bash
-# Python formatting
-uv run black fast_litellm/ tests/
-
-# Python import sorting
-uv run isort fast_litellm/ tests/
+# Python formatting and import sorting (ruff, same paths as CI)
+uv run ruff format fast_litellm/ tests/ scripts/ examples/
+uv run ruff check --fix fast_litellm/ tests/
 
 # Python linting
-uv run flake8 fast_litellm/
+uv run ruff check fast_litellm/ tests/
 uv run mypy fast_litellm/
-uv run ruff check fast_litellm/
 
 # Rust formatting
 cargo fmt
@@ -89,7 +86,7 @@ cargo fmt
 cargo clippy -- -D warnings
 
 # Run all quality checks
-uv run black --check . && uv run isort --check-only . && uv run flake8 . && uv run mypy fast_litellm/ && cargo fmt -- --check && cargo clippy
+uv run ruff format --check fast_litellm/ tests/ scripts/ examples/ && uv run ruff check fast_litellm/ tests/ && uv run mypy fast_litellm/ && cargo fmt -- --check && cargo clippy
 ```
 
 ## Architecture
