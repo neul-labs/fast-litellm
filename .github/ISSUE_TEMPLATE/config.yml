@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/neul-labs/fast-litellm/security/advisories/new
+    about: Use private vulnerability reporting instead of a public issue (see SECURITY.md).
+  - name: Ask a question
+    url: https://github.com/neul-labs/fast-litellm/discussions
+    about: Usage questions and ideas go in Discussions.
+  - name: Find something to work on
+    url: https://github.com/neul-labs/fast-litellm/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22
+    about: Open good first issues. Comment "I'd like to take this" to claim one.

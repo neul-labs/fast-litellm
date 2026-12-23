@@ -1,0 +1,58 @@
+name: Bug report
+description: Something in fast-litellm does not work as documented
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Please remove API keys and prompts you cannot share.
+        Security issues go through private vulnerability reporting, not here (see SECURITY.md).
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you ran, what you expected, and what you got instead.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal reproduction
+      description: A short script. Use a mocked or fake model call (e.g. `mock_response=`) rather than a paid provider where you can.
+      render: python
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Error output or traceback
+      render: text
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Import / monkeypatching of LiteLLM
+        - Routing (AdvancedRouter, get_available_deployment)
+        - Token counting / pricing
+        - Rate limiting
+        - Connection pool
+        - Feature flags / env vars
+        - Performance monitor / diagnostics
+        - LiteLLM proxy
+        - Packaging / wheels
+        - Docs / examples
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Versions
+      description: "Output of `python -c 'import fast_litellm, litellm; print(fast_litellm.__version__, litellm.__version__)'`"
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Environment
+      description: OS, Python version, and whether the Rust extension loaded (`fast_litellm.RUST_ACCELERATION_AVAILABLE`).

@@ -1,0 +1,27 @@
+name: Feature request
+description: Suggest an improvement, an integration or a new accelerated path
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What are you trying to do with LiteLLM (or LangChain, LangGraph, CrewAI, PydanticAI on top of it), and what gets in the way today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: What you would like fast-litellm to do. API sketches welcome.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Measurements
+      description: If this is about speed or memory, how would we measure it? Performance claims need a reproducible benchmark.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered

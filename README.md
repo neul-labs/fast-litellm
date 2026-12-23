@@ -232,7 +232,12 @@ Having issues? See our [Troubleshooting Guide](TROUBLESHOOTING.md) for common pr
 
 ## Contributing
 
-We welcome contributions! Please see our [Contributing Guide](docs/contributing.md).
+Contributions are welcome. Good places to start:
+
+- [Good first issues](https://github.com/neul-labs/fast-litellm/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22): small, self-contained, each with a "Done when" checklist
+- [Help wanted](https://github.com/neul-labs/fast-litellm/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22): bigger pieces, including LangChain, LangGraph, CrewAI and PydanticAI integrations
+
+Comment "I'd like to take this" on an issue to claim it. See [CONTRIBUTING.md](CONTRIBUTING.md) for how claiming and review work, and [docs/contributing.md](docs/contributing.md) for development setup.
 
 ## License
 

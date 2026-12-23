@@ -76,10 +76,14 @@ Also copy the section into `documentation/docs/release-notes/changelog.md`.
 
 ## Finding work and getting help
 
-- All open work is on the Neul Labs roadmap board: https://github.com/orgs/neul-labs/projects/1. Each item has a priority (P0 is most urgent) and a size (S is under two hours, M about a day, L several days).
-- `good first issue` marks small, self-contained work. `help wanted` means the maintainers would welcome a contribution. `agent-ready` issues name the files involved and have "Done when" criteria, so they suit a coding agent.
-- Comment on an issue to claim it before you start, and link it from your pull request.
-- Build, test and lint commands for this repository are in `CLAUDE.md`.
+- Start with the [good first issues](https://github.com/neul-labs/fast-litellm/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) and [help wanted](https://github.com/neul-labs/fast-litellm/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22) lists. Each issue says where to look and has a "Done when" section.
+- `good first issue` marks small, self-contained work. `help wanted` means the maintainers would welcome a contribution and it may need more context. `agent-ready` issues name the files involved and have "Done when" criteria, so they suit a coding agent.
+- Track labels group related work: `track: agent-frameworks` (LiteLLM, LangChain, LangGraph, CrewAI, PydanticAI integrations), `track: rust-performance` (the PyO3 extension in `src/`), `track: docs-and-content`.
+- **Claiming work:** comment "I'd like to take this" on the issue. It is yours for 7 days; if there is no pull request or update by then, it is released and someone else may pick it up. One issue per pull request, linked with `Fixes #N`.
+- Small pull requests are reviewed quickly. Expect a first review within a few days.
+- Build, test and lint commands are in `CLAUDE.md` and in the pull request template.
 - Ask questions in the Q&A category of this repository's [Discussions](https://github.com/neul-labs/fast-litellm/discussions).
-- The organization-wide [contributing guide](https://github.com/neul-labs/.github/blob/main/CONTRIBUTING.md) and [code of conduct](https://github.com/neul-labs/.github/blob/main/CODE_OF_CONDUCT.md) also apply.
+- All open work across the organization is on the roadmap board: https://github.com/orgs/neul-labs/projects/1.
+- The organization-wide [contributing guide](https://github.com/neul-labs/.github/blob/main/CONTRIBUTING.md) and [code of conduct](CODE_OF_CONDUCT.md) also apply.
+- Merged contributions are credited in release notes, and contributors can be listed on [Neul Labs talent](https://github.com/neul-labs/talent) with links to their merged pull requests.
 - If you'd like ongoing guidance while you contribute, see the [Open Source Mentorship Programme](https://github.com/orgs/neul-labs/discussions/1).
