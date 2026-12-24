@@ -109,6 +109,23 @@ impl TokenBucket {
         }
     }
 
+    /// Put back tokens taken for a request that was then rejected.
+    fn refund(&self, tokens: u64) {
+        let mut current = self.tokens.load(Ordering::Relaxed);
+        loop {
+            let refunded = current.saturating_add(tokens).min(self.capacity);
+            match self.tokens.compare_exchange_weak(
+                current,
+                refunded,
+                Ordering::AcqRel,
+                Ordering::Relaxed,
+            ) {
+                Ok(_) => return,
+                Err(actual) => current = actual,
+            }
+        }
+    }
+
     pub fn available_tokens(&self) -> u64 {
         self.available_tokens_at(current_time_ms())
     }
@@ -149,7 +166,9 @@ impl SlidingWindowCounter {
         }
     }
 
-    pub fn try_increment(&self) -> bool {
+    /// Count a request. Returns the window it was counted in, or `None` if the
+    /// limit is reached.
+    pub fn try_increment(&self) -> Option<u64> {
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
@@ -166,9 +185,17 @@ impl SlidingWindowCounter {
                 .entry(current_window)
                 .or_insert_with(|| AtomicU64::new(0));
             window_counter.fetch_add(1, Ordering::Relaxed);
-            true
+            Some(current_window)
         } else {
-            false
+            None
+        }
+    }
+
+    /// Undo a `try_increment` that counted a request in `window`.
+    fn undo_increment(&self, window: u64) {
+        if let Some(mut count) = self.windows.get_mut(&window) {
+            let count = count.get_mut();
+            *count = count.saturating_sub(1);
         }
     }
 
@@ -265,8 +292,11 @@ impl RateLimiter {
         }
 
         // Check minute limit
+        let mut minute_window = None;
         if let Some(minute_counter) = self.minute_counters.get(key) {
-            if !minute_counter.try_increment() {
+            minute_window = minute_counter.try_increment();
+            if minute_window.is_none() {
+                self.refund_token(key);
                 return RateLimitResult {
                     allowed: false,
                     reason: "Rate limit exceeded (requests per minute)".to_string(),
@@ -278,7 +308,13 @@ impl RateLimiter {
 
         // Check hour limit
         if let Some(hour_counter) = self.hour_counters.get(key) {
-            if !hour_counter.try_increment() {
+            if hour_counter.try_increment().is_none() {
+                self.refund_token(key);
+                if let (Some(window), Some(minute_counter)) =
+                    (minute_window, self.minute_counters.get(key))
+                {
+                    minute_counter.undo_increment(window);
+                }
                 return RateLimitResult {
                     allowed: false,
                     reason: "Rate limit exceeded (requests per hour)".to_string(),
@@ -293,6 +329,12 @@ impl RateLimiter {
             reason: "Request allowed".to_string(),
             retry_after_ms: None,
             remaining_requests: self.get_remaining_requests(key),
+        }
+    }
+
+    fn refund_token(&self, key: &str) {
+        if let Some(bucket) = self.token_buckets.get(key) {
+            bucket.refund(1);
         }
     }
 
@@ -431,5 +473,64 @@ mod tests {
         let bucket = empty_bucket(5, 0);
         assert!(!bucket.try_consume_at(10_000, 1));
         assert_eq!(bucket.available_tokens_at(10_000), 0);
+    }
+
+    fn limiter(requests_per_minute: u64, requests_per_hour: u64) -> RateLimiter {
+        let limiter = RateLimiter::new();
+        // A refill rate of 0 keeps the bucket count independent of the clock.
+        limiter.set_config(
+            "key",
+            RateLimitConfig {
+                requests_per_second: 0,
+                requests_per_minute,
+                requests_per_hour,
+                burst_size: 100,
+            },
+        );
+        limiter
+    }
+
+    fn bucket_tokens(limiter: &RateLimiter) -> u64 {
+        limiter.token_buckets.get("key").unwrap().available_tokens()
+    }
+
+    #[test]
+    fn minute_rejection_keeps_the_burst_tokens() {
+        let limiter = limiter(2, 1_000);
+        for _ in 0..2 {
+            assert!(limiter.check_rate_limit("key").allowed);
+        }
+        for _ in 0..10 {
+            let result = limiter.check_rate_limit("key");
+            assert!(!result.allowed);
+            assert!(result.reason.contains("per minute"));
+        }
+        assert_eq!(bucket_tokens(&limiter), 98);
+        let hour_remaining = limiter.hour_counters.get("key").unwrap().get_remaining();
+        assert_eq!(hour_remaining, 998);
+    }
+
+    #[test]
+    fn hour_rejection_keeps_the_burst_tokens_and_minute_count() {
+        let limiter = limiter(50, 2);
+        for _ in 0..2 {
+            assert!(limiter.check_rate_limit("key").allowed);
+        }
+        for _ in 0..10 {
+            let result = limiter.check_rate_limit("key");
+            assert!(!result.allowed);
+            assert!(result.reason.contains("per hour"));
+        }
+        assert_eq!(bucket_tokens(&limiter), 98);
+        let minute_remaining = limiter.minute_counters.get("key").unwrap().get_remaining();
+        assert_eq!(minute_remaining, 48);
+    }
+
+    #[test]
+    fn refund_does_not_exceed_capacity() {
+        let bucket = TokenBucket::new(5, 0);
+        assert!(bucket.try_consume(1));
+        bucket.refund(3);
+        assert_eq!(bucket.available_tokens(), 5);
     }
 }
