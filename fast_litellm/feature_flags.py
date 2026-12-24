@@ -89,6 +89,7 @@ class FeatureFlagManager:
         self._error_counts: Dict[str, int] = {}
         self._performance_metrics: Dict[str, float] = {}
         self._lock = threading.RLock()
+        self.generation = 0
         self._load_config()
 
     def _load_config(self):
@@ -149,7 +150,14 @@ class FeatureFlagManager:
         }
 
         with self._lock:
+            changed = any(
+                name not in self._features
+                or self._features[name].state != feature.state
+                for name, feature in default_features.items()
+            )
             self._features.update(default_features)
+            if changed:
+                self.generation += 1
 
         # Override with environment variables
         self._load_env_overrides()
@@ -162,6 +170,12 @@ class FeatureFlagManager:
         if config_file:
             self._load_config_file(config_file)
 
+    def _set_state(self, feature: FeatureConfig, state: FeatureState) -> None:
+        # Call with _lock held so readers can refresh a consistent mode.
+        if feature.state != state:
+            feature.state = state
+            self.generation += 1
+
     def _load_env_overrides(self):
         """Load feature flag overrides from environment variables."""
 
@@ -173,7 +187,7 @@ class FeatureFlagManager:
         ):
             with self._lock:
                 for feature in self._features.values():
-                    feature.state = FeatureState.DISABLED
+                    self._set_state(feature, FeatureState.DISABLED)
             return
 
         # Individual feature overrides
@@ -183,26 +197,32 @@ class FeatureFlagManager:
 
             if env_value:
                 try:
-                    if env_value.lower() in ("true", "enabled"):
+                    # Lower-case once so prefixes are case-insensitive too
+                    # ("Canary:10" works like "TRUE" already did).
+                    value = env_value.lower()
+                    if value in ("true", "enabled"):
                         state = FeatureState.ENABLED
                         percentage = 100.0
-                    elif env_value.lower() in ("false", "disabled"):
+                    elif value in ("false", "disabled"):
                         state = FeatureState.DISABLED
                         percentage = 0.0
-                    elif env_value.startswith("canary:"):
-                        state = FeatureState.CANARY
-                        percentage = float(env_value.split(":")[1])
-                        percentage = min(max(percentage, 0.0), 100.0)  # Validate bounds
-                    elif env_value.startswith("rollout:"):
-                        state = FeatureState.GRADUAL_ROLLOUT
-                        percentage = float(env_value.split(":")[1])
+                    elif value == "shadow":
+                        state = FeatureState.SHADOW
+                        percentage = 100.0
+                    elif value.startswith(("canary:", "rollout:", "shadow:")):
+                        state = {
+                            "canary": FeatureState.CANARY,
+                            "rollout": FeatureState.GRADUAL_ROLLOUT,
+                            "shadow": FeatureState.SHADOW,
+                        }[value.split(":", 1)[0]]
+                        percentage = float(value.split(":", 1)[1])
                         percentage = min(max(percentage, 0.0), 100.0)  # Validate bounds
                     else:
                         raise ValueError(env_value)
 
                     with self._lock:
                         if feature_name in self._features:
-                            self._features[feature_name].state = state
+                            self._set_state(self._features[feature_name], state)
                             self._features[feature_name].rollout_percentage = percentage
 
                 except (ValueError, IndexError):
@@ -275,7 +295,7 @@ class FeatureFlagManager:
                         f"Skipping feature {feature_name!r} in {config_file}: {e}"
                     )
                     continue
-                feature.state = state
+                self._set_state(feature, state)
                 feature.rollout_percentage = percentage
                 feature.error_threshold = error_threshold
                 feature.performance_threshold_ms = performance_threshold
@@ -394,7 +414,7 @@ class FeatureFlagManager:
                     f"Disabling feature '{feature_name}' due to {self._error_counts[feature_name]} errors. "
                     f"Latest error: {error}"
                 )
-                feature.state = FeatureState.DISABLED
+                self._set_state(feature, FeatureState.DISABLED)
                 # Keep the error count to show history, don't reset it
 
     def record_performance(self, feature_name: str, duration_ms: float):
@@ -430,7 +450,7 @@ class FeatureFlagManager:
                     f"Disabling feature '{feature_name}' due to poor performance: "
                     f"{duration_ms:.2f}ms > {feature.performance_threshold_ms}ms threshold"
                 )
-                feature.state = FeatureState.DISABLED
+                self._set_state(feature, FeatureState.DISABLED)
 
     def get_status(self) -> Dict[str, Any]:
         """Get the current status of all feature flags."""

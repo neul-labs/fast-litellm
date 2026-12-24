@@ -76,8 +76,8 @@ pub struct ModelPricing {
 pub struct PricingData {
     /// Map of model name -> pricing info
     pub models: HashMap<String, ModelPricing>,
-    /// Cache for fast lookups: input model -> whether found
-    lookup_cache: DashMap<String, bool>,
+    /// Cache for fast lookups: input model -> matching key in `models`, if any
+    lookup_cache: DashMap<String, Option<String>>,
 }
 
 impl PricingData {
@@ -97,26 +97,14 @@ impl PricingData {
 
     /// Find pricing for a model, trying various name normalizations
     pub fn find_pricing(&self, model: &str) -> Option<&ModelPricing> {
-        // Check cache first (cache miss results)
-        if let Some(found) = self.lookup_cache.get(model) {
-            if !*found {
-                // Record lookup failure for unknown model
-                get_pricing_stats().record_lookup_failure();
-                return None;
-            }
-            return Some(
-                self.models
-                    .get(model)
-                    .expect("cache entry should exist if marked as found"),
-            );
-        }
+        let cached = self.lookup_cache.get(model).map(|key| key.clone());
+        let matched_key = cached.unwrap_or_else(|| {
+            let key = self.find_matching_key(model);
+            self.lookup_cache.insert(model.to_string(), key.clone());
+            key
+        });
 
-        // Find the pricing
-        let result = self.find_pricing_uncached(model);
-
-        // Cache the result
-        self.lookup_cache
-            .insert(model.to_string(), result.is_some());
+        let result = matched_key.and_then(|key| self.models.get(&key));
 
         // Record failure if not found
         if result.is_none() {
@@ -126,10 +114,11 @@ impl PricingData {
         result
     }
 
-    fn find_pricing_uncached(&self, model: &str) -> Option<&ModelPricing> {
+    /// Key in `models` that `model` refers to, after name normalization
+    fn find_matching_key(&self, model: &str) -> Option<String> {
         // Direct match
-        if let Some(pricing) = self.models.get(model) {
-            return Some(pricing);
+        if self.models.contains_key(model) {
+            return Some(model.to_string());
         }
 
         // Try without provider prefix (e.g., "gpt-4" from "azure/gpt-4")
@@ -143,29 +132,16 @@ impl PricingData {
                     .map(|m| m.contains("chat"))
                     .unwrap_or(true)
                 {
-                    return Some(pricing);
+                    return Some(without_prefix.to_string());
                 }
             }
         }
 
         // Try with common provider prefixes
-        if let Some(pricing) = self.models.get(&format!("openai/{}", model)) {
-            return Some(pricing);
-        }
-        if let Some(pricing) = self.models.get(&format!("azure/{}", model)) {
-            return Some(pricing);
-        }
-        if let Some(pricing) = self.models.get(&format!("anthropic.{}", model)) {
-            return Some(pricing);
-        }
-        if let Some(pricing) = self.models.get(&format!("google/{}", model)) {
-            return Some(pricing);
-        }
-        if let Some(pricing) = self.models.get(&format!("bedrock/{}", model)) {
-            return Some(pricing);
-        }
-
-        None
+        ["openai/", "azure/", "anthropic.", "google/", "bedrock/"]
+            .iter()
+            .map(|prefix| format!("{prefix}{model}"))
+            .find(|key| self.models.contains_key(key))
     }
 
     /// Get input cost per 1M tokens for a model
@@ -394,5 +370,66 @@ pub fn default_context_window_for_model(model: &str) -> u32 {
         200000 // 200k
     } else {
         4096 // 4k default
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pricing(input_cost_per_token: f64) -> ModelPricing {
+        ModelPricing {
+            litellm_provider: None,
+            mode: Some("chat".to_string()),
+            max_input_tokens: None,
+            max_output_tokens: None,
+            max_tokens: None,
+            input_cost_per_token: Some(input_cost_per_token),
+            output_cost_per_token: None,
+            output_cost_per_image: None,
+            input_cost_per_pixel: None,
+        }
+    }
+
+    fn input_cost(data: &PricingData, model: &str) -> Option<f64> {
+        data.find_pricing(model)
+            .and_then(|p| p.input_cost_per_token)
+    }
+
+    #[test]
+    fn direct_match_is_found_again_from_cache() {
+        let mut data = PricingData::new();
+        data.insert("gpt-4o".to_string(), pricing(1.0));
+        assert_eq!(input_cost(&data, "gpt-4o"), Some(1.0));
+        assert_eq!(input_cost(&data, "gpt-4o"), Some(1.0));
+    }
+
+    #[test]
+    fn stripped_prefix_match_is_found_again_from_cache() {
+        let mut data = PricingData::new();
+        data.insert("gpt-4o".to_string(), pricing(1.0));
+        assert_eq!(input_cost(&data, "my-gateway/gpt-4o"), Some(1.0));
+        assert_eq!(input_cost(&data, "my-gateway/gpt-4o"), Some(1.0));
+    }
+
+    #[test]
+    fn added_prefix_match_is_found_again_from_cache() {
+        for prefix in ["openai/", "azure/", "anthropic.", "google/", "bedrock/"] {
+            let mut data = PricingData::new();
+            data.insert(format!("{prefix}some-model"), pricing(2.0));
+            assert_eq!(input_cost(&data, "some-model"), Some(2.0), "{prefix}");
+            assert_eq!(input_cost(&data, "some-model"), Some(2.0), "{prefix}");
+        }
+    }
+
+    #[test]
+    fn unknown_model_stays_unknown_until_inserted() {
+        let mut data = PricingData::new();
+        data.insert("gpt-4o".to_string(), pricing(1.0));
+        assert_eq!(input_cost(&data, "unknown"), None);
+        assert_eq!(input_cost(&data, "unknown"), None);
+
+        data.insert("unknown".to_string(), pricing(3.0));
+        assert_eq!(input_cost(&data, "unknown"), Some(3.0));
     }
 }
