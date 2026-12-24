@@ -4,6 +4,10 @@ This guide covers deploying Fast LiteLLM with LiteLLM's proxy server for product
 
 ## Overview
 
+`FAST_LITELLM_RUST_ROUTING` remains accepted for feature-status compatibility,
+but does not change LiteLLM routing. `AdvancedRouter` is a standalone API and
+does not replace the proxy's LiteLLM Router.
+
 Fast LiteLLM accelerates LiteLLM through import-time monkeypatching. For proxy mode, the key is ensuring `fast_litellm` is imported **before** the proxy server loads `litellm`.
 
 ## Gunicorn Deployment
@@ -89,7 +93,6 @@ Usage:
 import os
 
 # Configure features before import
-os.environ.setdefault("FAST_LITELLM_RUST_ROUTING", "enabled")
 os.environ.setdefault("FAST_LITELLM_RUST_RATE_LIMITING", "enabled")
 os.environ.setdefault("FAST_LITELLM_RUST_CONNECTION_POOLING", "enabled")
 
@@ -151,7 +154,6 @@ services:
     ports:
       - "4000:4000"
     environment:
-      - FAST_LITELLM_RUST_ROUTING=enabled
       - FAST_LITELLM_RUST_RATE_LIMITING=enabled
       - LITELLM_MASTER_KEY=${LITELLM_MASTER_KEY}
     volumes:
@@ -181,7 +183,6 @@ User=litellm
 Group=litellm
 WorkingDirectory=/opt/litellm
 Environment="PATH=/opt/litellm/venv/bin"
-Environment="FAST_LITELLM_RUST_ROUTING=enabled"
 Environment="FAST_LITELLM_RUST_RATE_LIMITING=enabled"
 ExecStart=/opt/litellm/venv/bin/gunicorn app:app \
     --preload \
@@ -230,8 +231,6 @@ spec:
         ports:
         - containerPort: 4000
         env:
-        - name: FAST_LITELLM_RUST_ROUTING
-          value: "enabled"
         - name: FAST_LITELLM_RUST_RATE_LIMITING
           value: "enabled"
         - name: LITELLM_MASTER_KEY
@@ -277,15 +276,15 @@ spec:
 Configure which Rust components are active via environment variables:
 
 ```bash
-# Enable all Rust acceleration (default)
-export FAST_LITELLM_RUST_ROUTING=enabled
+# Enable the Rust components wired into LiteLLM (the Router remains LiteLLM's)
 export FAST_LITELLM_RUST_RATE_LIMITING=enabled
 export FAST_LITELLM_RUST_CONNECTION_POOLING=enabled
 
-# Gradual rollout (10% of requests)
-export FAST_LITELLM_RUST_ROUTING=canary:10
+# Gradual rollout for a supported component
+export FAST_LITELLM_RUST_CONNECTION_POOLING=canary:10
 
 # Disable specific feature
+# The routing flag only changes feature status; it does not change LiteLLM's Router.
 export FAST_LITELLM_RUST_ROUTING=disabled
 ```
 

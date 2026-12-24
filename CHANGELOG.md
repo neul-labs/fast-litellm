@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `litellm.token_counter` is no longer replaced, even with `FAST_LITELLM_RUST_TOKEN_COUNTING=true`. The Rust replacement returned different counts from LiteLLM for messages, tools, images, long texts and `litellm.disable_token_counter` ([#56](https://github.com/neul-labs/fast-litellm/issues/56)). The flag now only logs a warning; count plain text with `fast_litellm.SimpleTokenCounter` directly.
 
 ### Changed
-- Rust token counting and routing are now opt-in. The wrappers default to LiteLLM because Rust token counts can omit message overhead, tools and images, and routing can be slower ([#11](https://github.com/neul-labs/fast-litellm/issues/11)). To restore either Rust implementation, set `FAST_LITELLM_RUST_TOKEN_COUNTING=true` or `FAST_LITELLM_RUST_ROUTING=true` before importing `fast_litellm`.
+- Rust token counting remains opt-in, while LiteLLM routing stays on LiteLLM's Router because Rust selection does not preserve LiteLLM's aliases and weights. Use `FAST_LITELLM_RUST_TOKEN_COUNTING=true` only for its feature status and call `AdvancedRouter` directly when its standalone semantics fit your application.
 - Minimum Rust toolchain for source builds is now 1.85 (required by PyO3 0.30)
 
 ## [0.1.10] - 2026-05-07

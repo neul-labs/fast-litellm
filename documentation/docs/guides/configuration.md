@@ -13,6 +13,11 @@ Fast LiteLLM works with zero configuration, but provides extensive options for f
 
 ### Feature Toggles
 
+`FAST_LITELLM_RUST_ROUTING` remains accepted and appears in feature status, but
+does not change LiteLLM routing or enable a Router replacement. Rust
+`AdvancedRouter` is a standalone API. Its selector does not preserve LiteLLM's
+alias and weighted-selection behavior.
+
 Enable or disable specific features:
 
 ```bash
@@ -23,16 +28,19 @@ export FAST_LITELLM_RUST_RATE_LIMITING=false
 export FAST_LITELLM_RUST_CONNECTION_POOLING=false
 ```
 
-### Gradual Rollout
+### Gradual Rollout Status
 
-Enable features for a percentage of traffic:
+Routing-flag rollout values are recorded in feature status only; they do not
+route a percentage of LiteLLM traffic. Other feature flags may have their own
+rollout behavior.
 
 ```bash
-# Enable for 10% of traffic (canary deployment)
+# Enable batch token counting for 10% of eligible calls (canary deployment)
 export FAST_LITELLM_BATCH_TOKEN_COUNTING=canary:10
 
-# Enable for 50% of traffic
-export FAST_LITELLM_RUST_ROUTING=rollout:50
+# Routing-flag rollout values only affect feature status; they do not route
+# LiteLLM traffic. Use a supported component for rollout behavior:
+export FAST_LITELLM_RUST_CONNECTION_POOLING=rollout:50
 ```
 
 ## Configuration File
@@ -42,10 +50,6 @@ Create a JSON configuration file for complex setups:
 ```json
 {
   "features": {
-    "rust_routing": {
-      "enabled": true,
-      "rollout_percentage": 100
-    },
     "rust_token_counting": {
       "enabled": true,
       "rollout_percentage": 100
@@ -246,10 +250,6 @@ fast_litellm.reset_errors("rust_routing")
 ```json
 {
   "features": {
-    "rust_routing": {
-      "enabled": true,
-      "rollout_percentage": 100
-    },
     "rust_token_counting": {
       "enabled": true,
       "rollout_percentage": 100
@@ -276,21 +276,21 @@ fast_litellm.reset_errors("rust_routing")
 
 ### Gradual Rollout Strategy
 
-1. **Start with canary** (5-10% of traffic):
+1. **Start with a supported component canary** (5-10% of eligible calls):
    ```bash
-   export FAST_LITELLM_RUST_ROUTING=canary:5
+   export FAST_LITELLM_RUST_CONNECTION_POOLING=canary:5
    ```
 
 2. **Monitor metrics** for errors and performance
 
 3. **Increase rollout** gradually:
    ```bash
-   export FAST_LITELLM_RUST_ROUTING=rollout:50
+   export FAST_LITELLM_RUST_CONNECTION_POOLING=rollout:50
    ```
 
 4. **Full rollout** when confident:
    ```bash
-   export FAST_LITELLM_RUST_ROUTING=true
+   export FAST_LITELLM_RUST_CONNECTION_POOLING=true
    ```
 
 ## Next Steps

@@ -99,13 +99,15 @@ Uses [`tiktoken-rs`](https://crates.io/crates/tiktoken-rs) with model-specific B
 
 ### Feature Flags
 
+The Rust routing flag is retained for feature-status compatibility but does not
+patch or alter LiteLLM's Router. `AdvancedRouter` remains a standalone API
+because its selection behavior does not match LiteLLM's aliases and weights.
+
 Per-feature gates evaluated on every call. Each flag supports three forms via environment variables:
 
 ```bash
-export FAST_LITELLM_RUST_ROUTING=true        # enabled
-export FAST_LITELLM_RUST_ROUTING=false       # disabled
-export FAST_LITELLM_RUST_ROUTING=canary:10   # 10% of traffic
-export FAST_LITELLM_RUST_ROUTING=rollout:50  # 50% of traffic
+export FAST_LITELLM_RUST_ROUTING=true   # status says enabled; Router is unchanged
+export FAST_LITELLM_RUST_ROUTING=false  # status says disabled; Router is unchanged
 ```
 
 Errors are counted per feature; when a threshold is exceeded the feature auto-disables (circuit breaker). Reset with `fast_litellm.reset_errors()`.

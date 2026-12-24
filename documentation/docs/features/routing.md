@@ -18,27 +18,23 @@ The router helps you:
 - **Real-time metrics tracking**
 - **Automatic failover** to available deployments
 
-## Performance
+## LiteLLM compatibility
+
+Fast LiteLLM leaves LiteLLM's `Router` and routing selector unchanged. LiteLLM's
+simple-shuffle selector resolves model aliases and supports request-specific
+weights and deployment `weight`, `rpm`, and `tpm` values. The Rust
+`AdvancedRouter` selector does not preserve those semantics, so it is exposed
+as a standalone API rather than patched into LiteLLM. The
+`FAST_LITELLM_RUST_ROUTING` is accepted for feature-status compatibility, but
+does not change LiteLLM routing or replace LiteLLM's Router.
 
 !!! note
-    Routing performance depends heavily on the complexity of your model list and the routing strategy used. For simple cases, Python may be faster due to FFI overhead. For complex deployments with many models, Rust provides better scalability.
+    Routing performance depends on model-list complexity and strategy. For
+    simple cases, LiteLLM may be faster because a standalone Rust API incurs
+    FFI overhead; for complex deployments, `AdvancedRouter` may provide better
+    scalability when used directly.
 
 ## Basic Usage
-
-### Opt in to Rust routing
-
-The `litellm.router.Router` wrapper uses LiteLLM by default. To try Rust routing, set the flag before importing `fast_litellm`:
-
-```bash
-export FAST_LITELLM_RUST_ROUTING=true
-```
-
-```python
-import fast_litellm
-from fast_litellm.feature_flags import is_enabled
-
-print(is_enabled("rust_routing"))
-```
 
 ### Direct API Access
 
