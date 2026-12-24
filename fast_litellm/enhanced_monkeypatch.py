@@ -12,6 +12,7 @@ import time
 from contextlib import contextmanager
 from typing import Any, Callable, Dict
 
+from . import feature_flags
 from .feature_flags import FeatureState, is_enabled, record_error, record_performance
 
 logger = logging.getLogger(__name__)
@@ -23,6 +24,22 @@ _patched_functions: Dict[str, str] = {}  # Maps function -> feature flag name
 _feature_modes: Dict[str, str] = {}  # Cached feature modes for fast paths
 
 
+def _determine_mode(
+    feature_name: str,
+) -> tuple[feature_flags.FeatureFlagManager, int, str]:
+    """Snapshot the manager, generation and mode under its lock."""
+    manager = feature_flags._feature_manager
+    with manager._lock:
+        feature = manager._features.get(feature_name)
+        mode = "conditional"
+        if feature is not None:
+            if feature.state == FeatureState.ENABLED:
+                mode = "rust_direct"
+            elif feature.state == FeatureState.DISABLED:
+                mode = "python_only"
+        return manager, manager.generation, mode
+
+
 class PerformanceWrapper:
     """
     Wrapper that measures performance and handles fallback with optimized paths.
@@ -32,21 +49,21 @@ class PerformanceWrapper:
     - python_only: Always use Python implementation (Rust disabled)
     - conditional: Check feature flags per call (for gradual rollouts)
 
-    The mode is determined once at wrapper creation, avoiding per-call overhead
-    for stable features that are fully enabled or disabled.
+    The mode is cached until the feature manager's generation changes,
+    avoiding per-call feature flag lookups for stable features.
 
     Attributes:
         original_func: The original Python function
         rust_func: The Rust-accelerated function
         feature_name: Feature flag name for this wrapper
-        _mode: Determined execution mode (rust_direct, python_only, or conditional)
+        _cached_mode: Snapshot of manager, generation and execution mode
     """
 
     __slots__ = (
         "original_func",
         "rust_func",
         "feature_name",
-        "_mode",
+        "_cached_mode",
         "__name__",
         "__annotations__",
         "__wrapped__",
@@ -80,41 +97,30 @@ class PerformanceWrapper:
 
         # Determine the optimization mode at initialization
         # This avoids per-call feature flag checks for stable features
-        self._mode = self._determine_mode()
+        self._cached_mode = _determine_mode(feature_name)
 
         # Log mode detection for debugging
         logger.debug(
-            f"PerformanceWrapper initialized for '{feature_name}': mode={self._mode}"
+            f"PerformanceWrapper initialized for '{feature_name}': mode={self._cached_mode[2]}"
         )
-
-    def _determine_mode(self) -> str:
-        """
-        Determine the optimal execution mode based on feature flag state.
-
-        Returns:
-            One of: 'rust_direct', 'python_only', or 'conditional'
-        """
-        try:
-            from .feature_flags import _feature_manager
-
-            if _feature_manager is not None:
-                feature = _feature_manager._features.get(self.feature_name)
-                if feature is not None:
-                    if feature.state == FeatureState.ENABLED:
-                        return "rust_direct"  # Skip all checks, go straight to Rust
-                    elif feature.state == FeatureState.DISABLED:
-                        return "python_only"  # Never use Rust
-        except Exception:
-            pass
-        return "conditional"  # Default: check feature flags per call
 
     def __call__(self, *args, **kwargs):
         """Execute with performance monitoring and fallback."""
-        mode = self._mode
+        manager, generation, mode = self._cached_mode
+        if (
+            manager is not feature_flags._feature_manager
+            or generation != manager.generation
+        ):
+            self._cached_mode = _determine_mode(self.feature_name)
+            mode = self._cached_mode[2]
 
         # Fast path: Always use Rust
         if mode == "rust_direct":
-            return self._call_rust_fast(*args, **kwargs)
+            try:
+                return self.rust_func(*args, **kwargs)
+            except Exception as e:
+                record_error(self.feature_name, e)
+                return self.original_func(*args, **kwargs)
 
         # Fast path: Always use Python
         if mode == "python_only":
@@ -122,14 +128,6 @@ class PerformanceWrapper:
 
         # Conditional path: Check feature flags
         return self._call_conditional(*args, **kwargs)
-
-    def _call_rust_fast(self, *args, **kwargs):
-        """Direct Rust call with minimal overhead for always-enabled features."""
-        try:
-            return self.rust_func(*args, **kwargs)
-        except Exception as e:
-            record_error(self.feature_name, e)
-            return self.original_func(*args, **kwargs)
 
     def _call_conditional(self, *args, **kwargs):
         """Conditional call with feature flag checking."""
@@ -184,7 +182,7 @@ class AsyncPerformanceWrapper:
         "original_func",
         "rust_func",
         "feature_name",
-        "_mode",
+        "_cached_mode",
         "__name__",
         "__wrapped__",
     )
@@ -209,54 +207,35 @@ class AsyncPerformanceWrapper:
         except (AttributeError, TypeError):
             pass
 
-        self._mode = self._determine_mode()
+        self._cached_mode = _determine_mode(feature_name)
 
         # Log mode detection for debugging
         logger.debug(
             f"AsyncPerformanceWrapper initialized for '{feature_name}': "
-            f"mode={self._mode}"
+            f"mode={self._cached_mode[2]}"
         )
-
-    def _determine_mode(self) -> str:
-        """
-        Determine the optimal execution mode based on feature flag state.
-
-        Returns:
-            One of: 'rust_direct', 'python_only', or 'conditional'
-        """
-        try:
-            from .feature_flags import _feature_manager
-
-            if _feature_manager is not None:
-                feature = _feature_manager._features.get(self.feature_name)
-                if feature is not None:
-                    if feature.state == FeatureState.ENABLED:
-                        return "rust_direct"
-                    elif feature.state == FeatureState.DISABLED:
-                        return "python_only"
-        except Exception:
-            pass
-        return "conditional"
 
     async def __call__(self, *args, **kwargs):
         """Execute async with performance monitoring and fallback."""
-        mode = self._mode
+        manager, generation, mode = self._cached_mode
+        if (
+            manager is not feature_flags._feature_manager
+            or generation != manager.generation
+        ):
+            self._cached_mode = _determine_mode(self.feature_name)
+            mode = self._cached_mode[2]
 
         if mode == "rust_direct":
-            return await self._call_rust_fast(*args, **kwargs)
+            try:
+                return await self.rust_func(*args, **kwargs)
+            except Exception as e:
+                record_error(self.feature_name, e)
+                return await self.original_func(*args, **kwargs)
 
         if mode == "python_only":
             return await self.original_func(*args, **kwargs)
 
         return await self._call_conditional(*args, **kwargs)
-
-    async def _call_rust_fast(self, *args, **kwargs):
-        """Direct async Rust call."""
-        try:
-            return await self.rust_func(*args, **kwargs)
-        except Exception as e:
-            record_error(self.feature_name, e)
-            return await self.original_func(*args, **kwargs)
 
     async def _call_conditional(self, *args, **kwargs):
         """Conditional async call."""
@@ -599,9 +578,9 @@ def temporary_disable_feature(feature_name: str):
         with _feature_manager._lock:
             if feature_name in _feature_manager._features:
                 original_state = _feature_manager._features[feature_name].state
-                _feature_manager._features[
-                    feature_name
-                ].state = _feature_manager.FeatureState.DISABLED
+                _feature_manager._set_state(
+                    _feature_manager._features[feature_name], FeatureState.DISABLED
+                )
 
         yield
 
@@ -609,4 +588,6 @@ def temporary_disable_feature(feature_name: str):
         if original_state is not None:
             with _feature_manager._lock:
                 if feature_name in _feature_manager._features:
-                    _feature_manager._features[feature_name].state = original_state
+                    _feature_manager._set_state(
+                        _feature_manager._features[feature_name], original_state
+                    )
