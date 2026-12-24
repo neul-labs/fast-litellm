@@ -183,19 +183,25 @@ class FeatureFlagManager:
 
             if env_value:
                 try:
-                    if env_value.lower() in ("true", "enabled"):
+                    # Lower-case once so prefixes are case-insensitive too
+                    # ("Canary:10" works like "TRUE" already did).
+                    value = env_value.lower()
+                    if value in ("true", "enabled"):
                         state = FeatureState.ENABLED
                         percentage = 100.0
-                    elif env_value.lower() in ("false", "disabled"):
+                    elif value in ("false", "disabled"):
                         state = FeatureState.DISABLED
                         percentage = 0.0
-                    elif env_value.startswith("canary:"):
-                        state = FeatureState.CANARY
-                        percentage = float(env_value.split(":")[1])
-                        percentage = min(max(percentage, 0.0), 100.0)  # Validate bounds
-                    elif env_value.startswith("rollout:"):
-                        state = FeatureState.GRADUAL_ROLLOUT
-                        percentage = float(env_value.split(":")[1])
+                    elif value == "shadow":
+                        state = FeatureState.SHADOW
+                        percentage = 100.0
+                    elif value.startswith(("canary:", "rollout:", "shadow:")):
+                        state = {
+                            "canary": FeatureState.CANARY,
+                            "rollout": FeatureState.GRADUAL_ROLLOUT,
+                            "shadow": FeatureState.SHADOW,
+                        }[value.split(":", 1)[0]]
+                        percentage = float(value.split(":", 1)[1])
                         percentage = min(max(percentage, 0.0), 100.0)  # Validate bounds
                     else:
                         raise ValueError(env_value)
