@@ -35,6 +35,19 @@ export FAST_LITELLM_BATCH_TOKEN_COUNTING=canary:10
 export FAST_LITELLM_RUST_ROUTING=rollout:50
 ```
 
+Accepted values for `FAST_LITELLM_<FEATURE>` (case-insensitive):
+
+| Value | Effect |
+|-------|--------|
+| `true` / `enabled` | Enable for 100% of traffic |
+| `false` / `disabled` | Disable |
+| `canary:<pct>` | Enable for `<pct>`% of traffic (canary deployment) |
+| `rollout:<pct>` | Enable for `<pct>`% of traffic (gradual rollout) |
+| `shadow` | Shadow mode for 100% of traffic (metrics only, behavior unchanged) |
+| `shadow:<pct>` | Shadow mode for `<pct>`% of traffic |
+
+Percentages are clamped to 0-100.
+
 ## Configuration File
 
 Create a JSON configuration file for complex setups:
