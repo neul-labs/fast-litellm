@@ -34,6 +34,12 @@ def _feature(name="rust_routing"):
         ("canary:10", FeatureState.CANARY, 10.0),
         ("rollout:50", FeatureState.GRADUAL_ROLLOUT, 50.0),
         ("rollout:150", FeatureState.GRADUAL_ROLLOUT, 100.0),
+        ("shadow", FeatureState.SHADOW, 100.0),
+        ("shadow:20", FeatureState.SHADOW, 20.0),
+        ("shadow:150", FeatureState.SHADOW, 100.0),
+        ("Canary:10", FeatureState.CANARY, 10.0),
+        ("ROLLOUT:5", FeatureState.GRADUAL_ROLLOUT, 5.0),
+        ("SHADOW", FeatureState.SHADOW, 100.0),
     ],
 )
 def test_feature_override(monkeypatch, prefix, value, state, percentage):
@@ -44,7 +50,7 @@ def test_feature_override(monkeypatch, prefix, value, state, percentage):
 
 
 @pytest.mark.parametrize("prefix", ["FAST_LITELLM_", "LITELLM_RUST_"])
-@pytest.mark.parametrize("value", ["maybe", "canary:lots", "rollout:"])
+@pytest.mark.parametrize("value", ["maybe", "canary:lots", "rollout:", "shadow:lots"])
 def test_invalid_value_is_logged_and_ignored(monkeypatch, caplog, prefix, value):
     default = _feature()
     monkeypatch.setenv(f"{prefix}RUST_ROUTING", value)
