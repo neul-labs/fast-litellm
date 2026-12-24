@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - Existing sync and async performance wrappers now honor feature state changes, including automatic rollback and temporary disables (#100).
 - `litellm.token_counter` is no longer replaced, even with `FAST_LITELLM_RUST_TOKEN_COUNTING=true`. The Rust replacement returned different counts from LiteLLM for messages, tools, images, long texts and `litellm.disable_token_counter` ([#56](https://github.com/neul-labs/fast-litellm/issues/56)). The flag now only logs a warning; count plain text with `fast_litellm.SimpleTokenCounter` directly.
+- `get_connection` with an endpoint that has no scheme, such as `api.openai.com`, no longer makes the connection pool refuse every later request ([#92](https://github.com/neul-labs/fast-litellm/issues/92))
 - `estimate_cost`, `get_model_limits` and `validate_input` no longer panic the second time they are called with a model name that only matches the pricing table after normalization, such as `my-gateway/gpt-4o` ([#64](https://github.com/neul-labs/fast-litellm/issues/64))
 
 ### Changed

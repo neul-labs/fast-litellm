@@ -107,15 +107,13 @@ impl ConnectionPool {
 
         // Create new connection if within limits
         if self.can_create_connection(endpoint) {
-            let connection_id = self.create_connection(endpoint);
-            // Double-check after creation (another thread might have created one)
+            let connection_id = self.create_connection(endpoint)?;
+            // The connection can already be gone if another thread removed it;
+            // remove_connection has then updated the total.
             if let Some(mut conn) = self.connections.get_mut(&connection_id) {
                 conn.use_connection();
                 self.active_connections.fetch_add(1, Ordering::Relaxed);
                 return Some(connection_id);
-            } else {
-                // Creation failed, decrement total
-                self.total_connections.fetch_sub(1, Ordering::Relaxed);
             }
         }
 
@@ -244,10 +242,10 @@ impl ConnectionPool {
         endpoint_count < self.max_connections_per_endpoint
     }
 
-    fn create_connection(&self, endpoint: &str) -> String {
-        // Validate endpoint has a valid scheme
+    /// Returns `None`, without counting a connection, if the endpoint has no scheme.
+    fn create_connection(&self, endpoint: &str) -> Option<String> {
         if !endpoint.contains("://") {
-            return String::new();
+            return None;
         }
 
         let connection_id = format!(
@@ -264,7 +262,7 @@ impl ConnectionPool {
         self.connections.insert(connection_id.clone(), connection);
         self.total_connections.fetch_add(1, Ordering::Relaxed);
 
-        connection_id
+        Some(connection_id)
     }
 }
 
@@ -295,4 +293,30 @@ pub fn cleanup_expired_connections() {
 
 pub fn get_connection_pool_stats() -> HashMap<String, serde_json::Value> {
     CONNECTION_POOL.get_stats()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn endpoint_without_scheme_leaves_the_pool_usable() {
+        let pool = ConnectionPool::new();
+
+        assert_eq!(pool.get_connection("no-scheme"), None);
+        assert_eq!(pool.total_connections.load(Ordering::Relaxed), 0);
+        assert_eq!(pool.active_connections.load(Ordering::Relaxed), 0);
+
+        assert!(pool.get_connection("https://example.com").is_some());
+        assert_eq!(pool.total_connections.load(Ordering::Relaxed), 1);
+    }
+
+    #[test]
+    fn endpoint_without_scheme_does_not_free_a_slot() {
+        let pool = ConnectionPool::new();
+
+        assert!(pool.get_connection("https://example.com").is_some());
+        assert_eq!(pool.get_connection("no-scheme"), None);
+        assert_eq!(pool.total_connections.load(Ordering::Relaxed), 1);
+    }
 }
