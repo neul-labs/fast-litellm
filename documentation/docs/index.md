@@ -27,7 +27,7 @@ response = litellm.completion(
 )
 ```
 
-To opt in to the Rust router, set `FAST_LITELLM_RUST_ROUTING=true` before importing `fast_litellm`. `litellm.token_counter` is never replaced ([#56](https://github.com/neul-labs/fast-litellm/issues/56)).
+LiteLLM's Router is not replaced; Rust `AdvancedRouter` is available as a standalone API because its selector does not preserve LiteLLM alias and weighted-routing behavior. `litellm.token_counter` is never replaced ([#56](https://github.com/neul-labs/fast-litellm/issues/56)).
 
 ## Features
 

@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - Rust token counting and routing are now opt-in. The wrappers default to LiteLLM because Rust token counts can omit message overhead, tools and images, and routing can be slower ([#11](https://github.com/neul-labs/fast-litellm/issues/11)). To restore either Rust implementation, set `FAST_LITELLM_RUST_TOKEN_COUNTING=true` or `FAST_LITELLM_RUST_ROUTING=true` before importing `fast_litellm`.
+- `FAST_LITELLM_RUST_ROUTING` no longer replaces LiteLLM's `Router`; `AdvancedRouter` is a standalone API ([#101](https://github.com/neul-labs/fast-litellm/issues/101)).
 - Minimum Rust toolchain for source builds is now 1.85 (required by PyO3 0.30)
 
 ## [0.1.10] - 2026-05-07

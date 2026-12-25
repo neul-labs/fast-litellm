@@ -13,6 +13,11 @@ Fast LiteLLM works with zero configuration, but provides extensive options for f
 
 ### Feature Toggles
 
+`FAST_LITELLM_RUST_ROUTING` remains accepted and appears in feature status, but
+does not change LiteLLM routing or enable a Router replacement. Rust
+`AdvancedRouter` is a standalone API. Its selector does not preserve LiteLLM's
+alias and weighted-selection behavior.
+
 Enable or disable specific features:
 
 ```bash
@@ -23,31 +28,24 @@ export FAST_LITELLM_RUST_RATE_LIMITING=false
 export FAST_LITELLM_RUST_CONNECTION_POOLING=false
 ```
 
-### Gradual Rollout
+### Accepted Flag Values
 
-Enable features for a percentage of traffic:
-
-```bash
-# Enable for 10% of traffic (canary deployment)
-export FAST_LITELLM_BATCH_TOKEN_COUNTING=canary:10
-
-# Enable for 50% of traffic
-export FAST_LITELLM_RUST_ROUTING=rollout:50
-```
-
-Accepted values for `FAST_LITELLM_<FEATURE>` (case-insensitive):
+Feature flags accept the values below. Canary and rollout percentages gate the
+flag where the corresponding implementation checks it. These values do not by
+themselves connect a component to LiteLLM or route LiteLLM traffic. In
+particular, `FAST_LITELLM_RUST_ROUTING` only affects feature status; LiteLLM's
+`Router` remains unchanged.
 
 | Value | Effect |
 |-------|--------|
-| `true` / `enabled` | Enable for 100% of traffic |
-| `false` / `disabled` | Disable |
-| `canary:<pct>` | Enable for `<pct>`% of traffic (canary deployment) |
-| `rollout:<pct>` | Enable for `<pct>`% of traffic (gradual rollout) |
-| `shadow` | Shadow mode for 100% of traffic (metrics only, behavior unchanged) |
-| `shadow:<pct>` | Shadow mode for `<pct>`% of traffic |
+| `true` / `enabled` | Enable the feature for 100% of eligible calls |
+| `false` / `disabled` | Disable the feature |
+| `canary:<pct>` | Set the canary percentage for the feature |
+| `rollout:<pct>` | Set the gradual rollout percentage for the feature |
+| `shadow` | Set shadow mode to 100%; collect metrics without changing behavior |
+| `shadow:<pct>` | Set the shadow percentage |
 
 Percentages are clamped to 0-100.
-
 ## Configuration File
 
 Create a JSON configuration file for complex setups:
@@ -55,10 +53,6 @@ Create a JSON configuration file for complex setups:
 ```json
 {
   "features": {
-    "rust_routing": {
-      "enabled": true,
-      "rollout_percentage": 100
-    },
     "rust_token_counting": {
       "enabled": true,
       "rollout_percentage": 100
@@ -259,10 +253,6 @@ fast_litellm.reset_errors("rust_routing")
 ```json
 {
   "features": {
-    "rust_routing": {
-      "enabled": true,
-      "rollout_percentage": 100
-    },
     "rust_token_counting": {
       "enabled": true,
       "rollout_percentage": 100
@@ -289,22 +279,13 @@ fast_litellm.reset_errors("rust_routing")
 
 ### Gradual Rollout Strategy
 
-1. **Start with canary** (5-10% of traffic):
-   ```bash
-   export FAST_LITELLM_RUST_ROUTING=canary:5
-   ```
+1. **Start with a canary** for the feature you are evaluating.
 
 2. **Monitor metrics** for errors and performance
 
-3. **Increase rollout** gradually:
-   ```bash
-   export FAST_LITELLM_RUST_ROUTING=rollout:50
-   ```
+3. **Increase rollout** gradually.
 
-4. **Full rollout** when confident:
-   ```bash
-   export FAST_LITELLM_RUST_ROUTING=true
-   ```
+4. **Complete rollout** when confident.
 
 ## Next Steps
 
