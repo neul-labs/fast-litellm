@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Upgraded PyO3 from 0.24 to 0.30 to fix RUSTSEC-2026-0176 (out-of-bounds read in `PyList`/`PyTuple` iterator `nth`/`nth_back`) and RUSTSEC-2026-0177 (missing `Sync` bound on `PyCFunction::new_closure`)
 
 ### Fixed
+- Fixed request-ID rollout checks without a configured rollout secret raising an exception (#120).
 - Existing sync and async performance wrappers now honor feature state changes, including automatic rollback and temporary disables (#100).
 - `litellm.token_counter` is no longer replaced, even with `FAST_LITELLM_RUST_TOKEN_COUNTING=true`. The Rust replacement returned different counts from LiteLLM for messages, tools, images, long texts and `litellm.disable_token_counter` ([#56](https://github.com/neul-labs/fast-litellm/issues/56)). The flag now only logs a warning; count plain text with `fast_litellm.SimpleTokenCounter` directly.
 - Requests rejected by the per-minute or per-hour limit no longer use up burst tokens, and requests rejected by the per-hour limit no longer count towards the per-minute limit ([#98](https://github.com/neul-labs/fast-litellm/issues/98))
