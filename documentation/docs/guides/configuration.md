@@ -28,6 +28,24 @@ export FAST_LITELLM_RUST_RATE_LIMITING=false
 export FAST_LITELLM_RUST_CONNECTION_POOLING=false
 ```
 
+### Accepted Flag Values
+
+Feature flags accept the values below. Canary and rollout percentages gate the
+flag where the corresponding implementation checks it. These values do not by
+themselves connect a component to LiteLLM or route LiteLLM traffic. In
+particular, `FAST_LITELLM_RUST_ROUTING` only affects feature status; LiteLLM's
+`Router` remains unchanged.
+
+| Value | Effect |
+|-------|--------|
+| `true` / `enabled` | Enable the feature for 100% of eligible calls |
+| `false` / `disabled` | Disable the feature |
+| `canary:<pct>` | Set the canary percentage for the feature |
+| `rollout:<pct>` | Set the gradual rollout percentage for the feature |
+| `shadow` | Set shadow mode to 100%; collect metrics without changing behavior |
+| `shadow:<pct>` | Set the shadow percentage |
+
+Percentages are clamped to 0-100.
 ## Configuration File
 
 Create a JSON configuration file for complex setups:
