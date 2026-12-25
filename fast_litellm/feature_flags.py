@@ -11,7 +11,7 @@ import json
 import logging
 import os
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Dict, Optional, Set
 
@@ -65,9 +65,10 @@ class FeatureConfig:
     fallback_on_error: bool = True
     error_threshold: int = 5  # Number of errors before auto-disable
     performance_threshold_ms: float = 1000.0  # Auto-disable if slower than this
-    dependencies: Set[str] = None  # Required features to be enabled
+    # Required features to be enabled
+    dependencies: Set[str] = field(default_factory=set)
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         if self.dependencies is None:
             self.dependencies = set()
 
@@ -84,7 +85,7 @@ class FeatureFlagManager:
     - Dependency management
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         self._features: Dict[str, FeatureConfig] = {}
         self._error_counts: Dict[str, int] = {}
         self._performance_metrics: Dict[str, float] = {}
@@ -92,7 +93,7 @@ class FeatureFlagManager:
         self.generation = 0
         self._load_config()
 
-    def _load_config(self):
+    def _load_config(self) -> None:
         """Load feature flag configuration from environment variables and files."""
 
         # Default feature flags
@@ -176,7 +177,7 @@ class FeatureFlagManager:
             feature.state = state
             self.generation += 1
 
-    def _load_env_overrides(self):
+    def _load_env_overrides(self) -> None:
         """Load feature flag overrides from environment variables."""
 
         # Global enable/disable
@@ -230,7 +231,7 @@ class FeatureFlagManager:
                         f"Invalid feature flag value for {env_key}: {env_value}"
                     )
 
-    def _load_config_file(self, config_file: str):
+    def _load_config_file(self, config_file: str) -> None:
         """Load feature flags from a JSON configuration file.
 
         The path is set explicitly by the operator through an environment
@@ -376,7 +377,7 @@ class FeatureFlagManager:
                                 f"{feature_name}:{request_id}".encode(),
                                 b"fast-litellm-rollout-salt",  # Fixed salt, not a secret
                                 1000,  # Number of iterations
-                            ).hexdigest()[:8],
+                            ).hex()[:8],
                             16,
                         )
                     percentage = (hash_value % 100) + 1
@@ -389,7 +390,7 @@ class FeatureFlagManager:
 
         return False
 
-    def record_error(self, feature_name: str, error: Exception):
+    def record_error(self, feature_name: str, error: Exception) -> None:
         """
         Record an error for a feature and potentially disable it.
 
@@ -417,7 +418,7 @@ class FeatureFlagManager:
                 self._set_state(feature, FeatureState.DISABLED)
                 # Keep the error count to show history, don't reset it
 
-    def record_performance(self, feature_name: str, duration_ms: float):
+    def record_performance(self, feature_name: str, duration_ms: float) -> None:
         """
         Record performance metrics for a feature.
 
@@ -477,7 +478,7 @@ class FeatureFlagManager:
                 },
             }
 
-    def reset_errors(self, feature_name: Optional[str] = None):
+    def reset_errors(self, feature_name: Optional[str] = None) -> None:
         """Reset error counts for a specific feature or all features."""
         with self._lock:
             if feature_name:
@@ -495,12 +496,12 @@ def is_enabled(feature_name: str, request_id: Optional[str] = None) -> bool:
     return _feature_manager.is_enabled(feature_name, request_id)
 
 
-def record_error(feature_name: str, error: Exception):
+def record_error(feature_name: str, error: Exception) -> None:
     """Record an error for a feature."""
     _feature_manager.record_error(feature_name, error)
 
 
-def record_performance(feature_name: str, duration_ms: float):
+def record_performance(feature_name: str, duration_ms: float) -> None:
     """Record performance metrics for a feature."""
     _feature_manager.record_performance(feature_name, duration_ms)
 
@@ -510,6 +511,6 @@ def get_status() -> Dict[str, Any]:
     return _feature_manager.get_status()
 
 
-def reset_errors(feature_name: Optional[str] = None):
+def reset_errors(feature_name: Optional[str] = None) -> None:
     """Reset error counts."""
     _feature_manager.reset_errors(feature_name)

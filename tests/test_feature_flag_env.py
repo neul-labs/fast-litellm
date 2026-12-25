@@ -196,3 +196,37 @@ def test_explicit_rust_opt_in(monkeypatch, name, tmp_path):
     config = _write_config(tmp_path, {name: {"state": "enabled"}})
     monkeypatch.setenv("FAST_LITELLM_FEATURE_CONFIG", str(config))
     assert FeatureFlagManager().is_enabled(name)
+
+
+def test_default_dependencies_are_independent():
+    first = feature_flags.FeatureConfig("first", FeatureState.ENABLED)
+    second = feature_flags.FeatureConfig("second", FeatureState.ENABLED)
+
+    assert first.dependencies is not second.dependencies
+    first.dependencies.add("base")
+    assert second.dependencies == set()
+
+
+def test_explicit_none_dependencies_become_an_empty_set():
+    # Older callers may still pass None explicitly.
+    config = feature_flags.FeatureConfig(
+        "child",
+        FeatureState.ENABLED,
+        dependencies=None,  # type: ignore[arg-type]
+    )
+    assert config.dependencies == set()
+
+
+def test_enabled_feature_requires_its_dependency():
+    manager = FeatureFlagManager()
+    dependencies = {"base"}
+    child = feature_flags.FeatureConfig(
+        "child", FeatureState.ENABLED, dependencies=dependencies
+    )
+    base = feature_flags.FeatureConfig("base", FeatureState.DISABLED)
+    manager._features.update(base=base, child=child)
+
+    assert child.dependencies is dependencies
+    assert not manager.is_enabled("child")
+    base.state = FeatureState.ENABLED
+    assert manager.is_enabled("child")
