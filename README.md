@@ -47,7 +47,7 @@ response = litellm.completion(
 )
 ```
 
-To try Rust routing, set its [feature flag](#configuration) before import. The token counter, rate limiter and connection pool are standalone APIs; see the [API Reference](docs/api.md).
+To try Rust routing, set its [feature flag](#configuration) before import. The token counter, rate limiter and connection pool are standalone APIs; see the [API Reference](https://docs.neullabs.com/fast-litellm/api/reference/).
 
 ## Architecture
 
@@ -134,7 +134,7 @@ gunicorn app:app --preload -w 4 -k uvicorn.workers.UvicornWorker -b 0.0.0.0:4000
 
 The `--preload` flag ensures fast_litellm patches litellm in the master process before workers fork, so all workers inherit the configured feature flags.
 
-For more deployment options (Docker, systemd, config files), see the [Proxy Integration Guide](docs/proxy-integration.md).
+For more deployment options (Docker, systemd, config files), see the [Proxy Integration Guide](https://docs.neullabs.com/fast-litellm/guides/proxy-integration/).
 
 ## Configuration
 
@@ -221,9 +221,9 @@ This ensures Fast LiteLLM doesn't break any LiteLLM functionality.
 
 ## Documentation
 
-- [API Reference](docs/api.md) - Complete API documentation
-- [Proxy Integration Guide](docs/proxy-integration.md) - Using with LiteLLM proxy and gunicorn
-- [Contributing Guide](docs/contributing.md) - Development setup and guidelines
+- [API Reference](https://docs.neullabs.com/fast-litellm/api/reference/) - Complete API documentation
+- [Proxy Integration Guide](https://docs.neullabs.com/fast-litellm/guides/proxy-integration/) - Using with LiteLLM proxy and gunicorn
+- [Contributing Guide](https://docs.neullabs.com/fast-litellm/development/contributing/) - Development setup and guidelines
 - [Troubleshooting Guide](TROUBLESHOOTING.md) - Common issues and solutions
 
 ## Troubleshooting
@@ -237,7 +237,7 @@ Contributions are welcome. Good places to start:
 - [Good first issues](https://github.com/neul-labs/fast-litellm/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22): small, self-contained, each with a "Done when" checklist
 - [Help wanted](https://github.com/neul-labs/fast-litellm/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22): bigger pieces, including LangChain, LangGraph, CrewAI and PydanticAI integrations
 
-Comment "I'd like to take this" on an issue to claim it. See [CONTRIBUTING.md](CONTRIBUTING.md) for how claiming and review work, and [docs/contributing.md](docs/contributing.md) for development setup.
+Comment "I'd like to take this" on an issue to claim it. See [CONTRIBUTING.md](CONTRIBUTING.md) for how claiming and review work, and the [Contributing Guide](https://docs.neullabs.com/fast-litellm/development/contributing/) for development setup.
 
 ## License
 
