@@ -276,14 +276,10 @@ spec:
 Configure which Rust components are active via environment variables:
 
 ```bash
-# Enable the Rust components wired into LiteLLM (the Router remains LiteLLM's)
+# Configure feature flags as needed
 export FAST_LITELLM_RUST_RATE_LIMITING=enabled
 export FAST_LITELLM_RUST_CONNECTION_POOLING=enabled
 
-# Gradual rollout for a supported component
-export FAST_LITELLM_RUST_CONNECTION_POOLING=canary:10
-
-# Disable specific feature
 # The routing flag only changes feature status; it does not change LiteLLM's Router.
 export FAST_LITELLM_RUST_ROUTING=disabled
 ```

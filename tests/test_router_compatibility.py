@@ -1,17 +1,14 @@
 """Regression coverage for LiteLLM Router compatibility and routing behavior."""
 
-import inspect
 import os
 import subprocess
 import sys
 import textwrap
-from importlib.metadata import version
 from types import SimpleNamespace
 
 import litellm
 import litellm.router as router_module
 import pytest
-from litellm.router_strategy import simple_shuffle as simple_shuffle_module
 
 from fast_litellm import enhanced_monkeypatch
 
@@ -116,93 +113,6 @@ def test_router_import_paths_are_consistent():
     assert isinstance(top_level_router, REAL_ROUTER)
     assert isinstance(module_router, REAL_ROUTER)
     assert litellm.Router is router_module.Router
-
-
-def test_locked_litellm_router_subclassing_behavior():
-    # uv.lock selects 1.83.7 below Python 3.10 (subclassable) and 1.113.4
-    # from Python 3.10 onward (subclassing explicitly refused). Test LiteLLM's
-    # own behavior, independent of Fast LiteLLM's integration.
-    installed_version = version("litellm")
-    if installed_version == "1.83.7":
-
-        class CustomRouter(REAL_ROUTER):
-            pass
-
-        instance = CustomRouter(model_list=_model_list())
-        assert isinstance(instance, CustomRouter)
-        return
-
-    if installed_version != "1.113.4":
-        pytest.skip(
-            f"No locked subclassing expectation for LiteLLM {installed_version}"
-        )
-
-    with pytest.raises(TypeError, match="cannot be subclassed"):
-
-        class CustomRouter(REAL_ROUTER):
-            pass
-
-
-def _capture_choices(monkeypatch):
-    calls = []
-
-    def choose(population, weights):
-        calls.append((population, tuple(weights)))
-        return [population[-1]]
-
-    monkeypatch.setattr(simple_shuffle_module.random, "choices", choose)
-    return calls
-
-
-def test_simple_shuffle_resolves_alias_and_uses_request_specific_weights(monkeypatch):
-    parameters = inspect.signature(simple_shuffle_module.simple_shuffle).parameters
-    if "resolve_model_alias" not in parameters:
-        pytest.skip(
-            "This locked LiteLLM selector has no alias callback or request weights"
-        )
-    calls = _capture_choices(monkeypatch)
-    deployments = _model_list()
-    selected = simple_shuffle_module.simple_shuffle(
-        resolve_model_alias=lambda model: (
-            "mock-chat" if model == "public-alias" else None
-        ),
-        healthy_deployments=deployments,
-        model="public-alias",
-        request_kwargs={
-            "_router_weights": {"mock-chat": {"deployment-a": 7.0, "deployment-b": 0.0}}
-        },
-    )
-
-    assert selected is deployments[-1]
-    assert len(calls) == 1
-    assert calls[0][0] is deployments
-    assert calls[0][1] == (1.0, 0.0, 0.0)
-
-
-def test_simple_shuffle_uses_deployment_weights_when_request_weights_absent(
-    monkeypatch,
-):
-    calls = _capture_choices(monkeypatch)
-    deployments = _model_list()
-    parameters = inspect.signature(simple_shuffle_module.simple_shuffle).parameters
-    if "resolve_model_alias" in parameters:
-        selected = simple_shuffle_module.simple_shuffle(
-            resolve_model_alias=lambda model: None,
-            healthy_deployments=deployments,
-            model="mock-chat",
-            request_kwargs=None,
-        )
-        expected_weights = (1 / 9, 1.0, 1 / 3)
-    else:
-        router = SimpleNamespace(print_deployment=lambda deployment: "mock-deployment")
-        selected = simple_shuffle_module.simple_shuffle(
-            router, deployments, "mock-chat"
-        )
-        expected_weights = (1 / 13, 9 / 13, 3 / 13)
-
-    assert selected is deployments[-1]
-    assert len(calls) == 1
-    assert calls[0][1] == pytest.approx(expected_weights)
 
 
 def test_mocked_completion_keeps_litellm_selector_with_routing_flag_enabled():

@@ -364,9 +364,6 @@ but has no effect on LiteLLM routing and does not patch LiteLLM's Router. Use
 export FAST_LITELLM_RUST_ROUTING=false
 export FAST_LITELLM_RUST_TOKEN_COUNTING=false
 
-# Enable canary rollout (10% of traffic)
-export FAST_LITELLM_RUST_CONNECTION_POOLING=canary:10
-
 # Custom configuration file
 export FAST_LITELLM_FEATURE_CONFIG=/path/to/config.json
 ```

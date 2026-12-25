@@ -28,21 +28,6 @@ export FAST_LITELLM_RUST_RATE_LIMITING=false
 export FAST_LITELLM_RUST_CONNECTION_POOLING=false
 ```
 
-### Gradual Rollout Status
-
-Routing-flag rollout values are recorded in feature status only; they do not
-route a percentage of LiteLLM traffic. Other feature flags may have their own
-rollout behavior.
-
-```bash
-# Enable batch token counting for 10% of eligible calls (canary deployment)
-export FAST_LITELLM_BATCH_TOKEN_COUNTING=canary:10
-
-# Routing-flag rollout values only affect feature status; they do not route
-# LiteLLM traffic. Use a supported component for rollout behavior:
-export FAST_LITELLM_RUST_CONNECTION_POOLING=rollout:50
-```
-
 ## Configuration File
 
 Create a JSON configuration file for complex setups:
@@ -276,22 +261,13 @@ fast_litellm.reset_errors("rust_routing")
 
 ### Gradual Rollout Strategy
 
-1. **Start with a supported component canary** (5-10% of eligible calls):
-   ```bash
-   export FAST_LITELLM_RUST_CONNECTION_POOLING=canary:5
-   ```
+1. **Start with a canary** for the feature you are evaluating.
 
 2. **Monitor metrics** for errors and performance
 
-3. **Increase rollout** gradually:
-   ```bash
-   export FAST_LITELLM_RUST_CONNECTION_POOLING=rollout:50
-   ```
+3. **Increase rollout** gradually.
 
-4. **Full rollout** when confident:
-   ```bash
-   export FAST_LITELLM_RUST_CONNECTION_POOLING=true
-   ```
+4. **Complete rollout** when confident.
 
 ## Next Steps
 
