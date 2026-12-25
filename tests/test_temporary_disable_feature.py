@@ -13,7 +13,9 @@ def enabled_feature():
     """Enable the feature, and put its state back afterwards."""
     with _feature_manager._lock:
         original = _feature_manager._features[FEATURE].state
-        _feature_manager._set_state(_feature_manager._features[FEATURE], FeatureState.ENABLED)
+        _feature_manager._set_state(
+            _feature_manager._features[FEATURE], FeatureState.ENABLED
+        )
     yield
     with _feature_manager._lock:
         _feature_manager._set_state(_feature_manager._features[FEATURE], original)
