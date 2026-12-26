@@ -25,8 +25,9 @@ import json
 from fast_litellm._rust import get_pricing_status
 from litellm import cost_per_token
 
-status = get_pricing_status()
 prompt_cost, _ = cost_per_token(model="gpt-3.5-turbo", prompt_tokens=1000, completion_tokens=0)
+# Read the status after the lookup, so it reports the table the lookup actually used.
+status = get_pricing_status()
 print(json.dumps({"json_loaded": status["json_loaded"], "price": float(prompt_cost)}))
 """
 
@@ -53,12 +54,18 @@ def installed_venv(tmp_path_factory) -> Path:
 
 
 def _run(venv: Path, cwd: Path, env: dict[str, str] | None = None) -> dict:
-    """Run inside the venv from `cwd`, so a local model_prices.json can matter."""
+    """Run inside the venv from `cwd`, so a local model_prices.json can matter.
+
+    An inherited FAST_LITELLM_PRICING_FILE is dropped, so the default cases measure
+    the embedded table; a test that wants the override passes it in `env`.
+    """
     cwd.mkdir(parents=True, exist_ok=True)
+    base = {k: v for k, v in os.environ.items() if k != "FAST_LITELLM_PRICING_FILE"}
+    base["PATH"] = str(venv / "bin") + os.pathsep + os.environ["PATH"]
     proc = subprocess.run(
         [str(venv / "bin" / "python"), "-c", SCRIPT],
         cwd=cwd, capture_output=True, text=True,
-        env={**os.environ, "PATH": str(venv / "bin") + os.pathsep + os.environ["PATH"], **(env or {})},
+        env={**base, **(env or {})},
     )
     assert proc.returncode == 0, proc.stderr
     return json.loads(proc.stdout.strip().splitlines()[-1])
