@@ -129,6 +129,36 @@ cost = counter.estimate_cost(
 print(f"Estimated cost: ${cost:.4f}")
 ```
 
+### Where the prices come from
+
+Cost estimation needs a price table, and the table is **embedded in the wheel when it
+is built**. `build.rs` downloads LiteLLM's `model_prices.json` into Cargo's `OUT_DIR`
+and the compiled extension includes it, so an installed package prices models without
+network access and without a file beside it.
+
+`OUT_DIR` only exists while Cargo runs, so an earlier version that read the file from
+that path at runtime found nothing under `pip install` and quietly fell back to
+built-in defaults. The table is now part of the build output instead.
+
+**Refresh it** by rebuilding, which re-runs the download:
+
+```bash
+maturin build --release
+```
+
+If the download fails at build time, `build.rs` still writes `{}` so the build
+succeeds, and every model falls back to the defaults until the next successful build.
+
+**Override it at runtime** only when you mean to, by naming a file:
+
+```bash
+export FAST_LITELLM_PRICING_FILE=/path/to/model_prices.json
+```
+
+A `model_prices.json` sitting in the current working directory is ignored unless that
+variable names it, so a stray file no longer changes prices by accident. If the named
+file cannot be read, a warning is printed and the build-time table is used.
+
 ## Input Validation
 
 Validate inputs before sending to the API:

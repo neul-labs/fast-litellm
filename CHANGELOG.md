@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Requests rejected by the per-minute or per-hour limit no longer use up burst tokens, and requests rejected by the per-hour limit no longer count towards the per-minute limit ([#98](https://github.com/neul-labs/fast-litellm/issues/98))
 - `get_connection` with an endpoint that has no scheme, such as `api.openai.com`, no longer makes the connection pool refuse every later request ([#92](https://github.com/neul-labs/fast-litellm/issues/92))
 - `estimate_cost`, `get_model_limits` and `validate_input` no longer panic the second time they are called with a model name that only matches the pricing table after normalization, such as `my-gateway/gpt-4o` ([#64](https://github.com/neul-labs/fast-litellm/issues/64))
+- An installed wheel now prices models. The table was read from Cargo's `OUT_DIR` at runtime, which does not exist after `pip install`, so every model fell back to the built-in defaults; it is embedded at build time now, and the working-directory fallback is opt-in through `FAST_LITELLM_PRICING_FILE`.
 
 ### Changed
 - Rust token counting and routing are now opt-in. The wrappers default to LiteLLM because Rust token counts can omit message overhead, tools and images, and routing can be slower ([#11](https://github.com/neul-labs/fast-litellm/issues/11)). To restore either Rust implementation, set `FAST_LITELLM_RUST_TOKEN_COUNTING=true` or `FAST_LITELLM_RUST_ROUTING=true` before importing `fast_litellm`.
