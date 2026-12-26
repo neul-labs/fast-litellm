@@ -156,3 +156,56 @@ def test_shutdown_stops_the_cleanup_thread():
     assert monitor._cleanup_thread.is_alive()
     monitor.shutdown()
     assert not monitor._cleanup_thread.is_alive()
+
+
+def test_alert_requires_sustained_violation_and_rearms():
+    from datetime import datetime, timedelta
+
+    class Clock(datetime):
+        current = datetime(2026, 1, 1)
+
+        @classmethod
+        def now(cls):
+            return cls.current
+
+    monitor = PerformanceMonitor(max_metrics_per_component=1, clock=Clock.now)
+    try:
+        component = "rust_routing"
+        for elapsed, duration, expected in [
+            (0, 600, 0),
+            (59, 600, 0),
+            (60, 600, 1),
+            (61, 600, 1),
+            (62, 100, 1),
+            (63, 600, 1),
+            (122, 600, 1),
+            (123, 600, 2),
+        ]:
+            Clock.current = datetime(2026, 1, 1) + timedelta(seconds=elapsed)
+            monitor.record_metric(component, "route", duration)
+            assert len(monitor._alert_history) == expected
+    finally:
+        monitor.shutdown()
+
+
+@pytest.mark.parametrize("reset_all", [False, True])
+def test_reset_discards_pending_and_fired_alert_state(reset_all):
+    from datetime import datetime, timedelta
+
+    now = datetime(2026, 1, 1)
+    monitor = PerformanceMonitor(max_metrics_per_component=1, clock=lambda: now)
+    try:
+        monitor.record_metric("rust_routing", "route", 600)
+        now += timedelta(seconds=60)
+        monitor.record_metric("rust_routing", "route", 600)
+        assert len(monitor._alert_history) == 1
+
+        monitor.reset_metrics(None if reset_all else "rust_routing")
+        prior = len(monitor._alert_history)
+        monitor.record_metric("rust_routing", "route", 600)
+        assert len(monitor._alert_history) == prior
+        now += timedelta(seconds=60)
+        monitor.record_metric("rust_routing", "route", 600)
+        assert len(monitor._alert_history) == prior + 1
+    finally:
+        monitor.shutdown()
