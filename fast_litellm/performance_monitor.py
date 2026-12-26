@@ -13,7 +13,7 @@ import threading
 from collections import defaultdict, deque
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from .feature_flags import get_env
 
@@ -80,10 +80,12 @@ class PerformanceMonitor:
         max_metrics_per_component: int = 10000,
         retention_hours: int = 24,
         enable_alerts: bool = True,
+        clock: Optional[Callable[[], datetime]] = None,
     ):
         self.max_metrics_per_component = max_metrics_per_component
         self.retention_hours = retention_hours
         self.enable_alerts = enable_alerts
+        self._clock = clock or datetime.now
 
         # Thread-safe storage
         self._lock = threading.RLock()
@@ -92,6 +94,8 @@ class PerformanceMonitor:
         )
         self._component_stats: Dict[str, ComponentStats] = defaultdict(ComponentStats)
         self._alerts: List[PerformanceAlert] = []
+        self._alert_since: Dict[int, datetime] = {}
+        self._fired_alerts: set[int] = set()
         self._alert_history: List[Dict[str, Any]] = []
 
         # Performance comparison baseline (Python vs Rust)
@@ -175,7 +179,7 @@ class PerformanceMonitor:
             component=component,
             operation=operation,
             duration_ms=duration_ms,
-            timestamp=datetime.now(),
+            timestamp=self._clock(),
             success=success,
             input_size=input_size,
             output_size=output_size,
@@ -186,9 +190,9 @@ class PerformanceMonitor:
             self._metrics[component].append(metric)
             self._update_component_stats(component)
 
-        # Check alerts if enabled
-        if self.enable_alerts:
-            self._check_alerts(component)
+            # Keep alert transitions atomic with the metric/statistics update.
+            if self.enable_alerts:
+                self._check_alerts(component)
 
     def _update_component_stats(self, component: str):
         """Update aggregated statistics for a component."""
@@ -197,7 +201,7 @@ class PerformanceMonitor:
             return
 
         # Filter metrics from last hour for real-time stats
-        now = datetime.now()
+        now = self._clock()
         recent_metrics = [
             m for m in metrics if (now - m.timestamp).total_seconds() <= 3600
         ]
@@ -248,7 +252,8 @@ class PerformanceMonitor:
         if not stats:
             return
 
-        for alert in self._alerts:
+        now = self._clock()
+        for index, alert in enumerate(self._alerts):
             if alert.component != component:
                 continue
 
@@ -265,13 +270,23 @@ class PerformanceMonitor:
                 current_value = stats.throughput_per_second
                 should_alert = current_value < alert.threshold_value
 
-            if should_alert:
+            if not should_alert:
+                self._alert_since.pop(index, None)
+                self._fired_alerts.discard(index)
+                continue
+
+            since = self._alert_since.setdefault(index, now)
+            if (
+                index not in self._fired_alerts
+                and (now - since).total_seconds() >= alert.duration_seconds
+            ):
+                self._fired_alerts.add(index)
                 self._trigger_alert(alert, current_value)
 
     def _trigger_alert(self, alert: PerformanceAlert, current_value: float):
         """Trigger a performance alert."""
         alert_data = {
-            "timestamp": datetime.now().isoformat(),
+            "timestamp": self._clock().isoformat(),
             "component": alert.component,
             "threshold_type": alert.threshold_type,
             "threshold_value": alert.threshold_value,
@@ -319,7 +334,7 @@ class PerformanceMonitor:
                 if self._shutdown.is_set():
                     break
 
-                cutoff_time = datetime.now() - timedelta(hours=self.retention_hours)
+                cutoff_time = self._clock() - timedelta(hours=self.retention_hours)
 
                 with self._lock:
                     for component in self._metrics:
@@ -515,7 +530,7 @@ class PerformanceMonitor:
                 )
 
             export_data = {
-                "timestamp": datetime.now().isoformat(),
+                "timestamp": self._clock().isoformat(),
                 "component_stats": {
                     comp: asdict(stats) for comp, stats in components.items() if stats
                 },
@@ -582,10 +597,16 @@ class PerformanceMonitor:
                     self._metrics[component].clear()
                 if component in self._component_stats:
                     del self._component_stats[component]
+                for index, alert in enumerate(self._alerts):
+                    if alert.component == component:
+                        self._alert_since.pop(index, None)
+                        self._fired_alerts.discard(index)
             else:
                 self._metrics.clear()
                 self._component_stats.clear()
                 self._alert_history.clear()
+                self._alert_since.clear()
+                self._fired_alerts.clear()
 
 
 # Global performance monitor instance
