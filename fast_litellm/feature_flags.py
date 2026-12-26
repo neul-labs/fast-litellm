@@ -6,10 +6,10 @@ rollout of Rust acceleration features with automatic degradation capabilities.
 """
 
 import hashlib
-import hmac
 import json
 import logging
 import os
+import random
 import threading
 from dataclasses import dataclass
 from enum import Enum
@@ -70,6 +70,22 @@ class FeatureConfig:
     def __post_init__(self):
         if self.dependencies is None:
             self.dependencies = set()
+
+
+def _rollout_bucket(feature_name: str, request_id: str) -> int:
+    """Map a request ID to a stable bucket from 1 to 100 for one feature.
+
+    Set ``LITELLM_ROLLOUT_SECRET`` to stop callers from choosing request IDs that
+    land in a given bucket. The default key is public and does not prevent that.
+    """
+    secret = os.environ.get("LITELLM_ROLLOUT_SECRET")
+    key = secret.encode() if secret else b"fast-litellm-rollout-salt"
+    if len(key) > hashlib.blake2b.MAX_KEY_SIZE:
+        key = hashlib.blake2b(key).digest()
+    digest = hashlib.blake2b(
+        f"{feature_name}:{request_id}".encode(), key=key, digest_size=8
+    ).digest()
+    return int.from_bytes(digest, "big") % 100 + 1
 
 
 class FeatureFlagManager:
@@ -317,77 +333,42 @@ class FeatureFlagManager:
         Returns:
             True if the feature should be enabled, False otherwise
         """
+        # Initialize visited set for cycle detection
+        if visited is None:
+            visited = set()
+
+        # Only the lookup needs the lock; hashing under it would serialize threads.
         with self._lock:
-            if feature_name not in self._features:
+            feature = self._features.get(feature_name)
+            if feature is None:
+                return False
+            state = feature.state
+            rollout_percentage = feature.rollout_percentage
+            dependencies = tuple(feature.dependencies)
+
+        # Check for circular dependency
+        if feature_name in visited:
+            logger.warning(f"Circular dependency detected for feature: {feature_name}")
+            return False
+        visited.add(feature_name)
+
+        # Check dependencies first
+        for dep in dependencies:
+            if not self.is_enabled(dep, request_id, visited):
                 return False
 
-            feature = self._features[feature_name]
+        # Check state
+        if state == FeatureState.DISABLED:
+            return False
+        if state == FeatureState.ENABLED:
+            return True
 
-            # Initialize visited set for cycle detection
-            if visited is None:
-                visited = set()
-
-            # Check for circular dependency
-            if feature_name in visited:
-                logger.warning(
-                    f"Circular dependency detected for feature: {feature_name}"
-                )
-                return False
-            visited.add(feature_name)
-
-            # Check dependencies first
-            for dep in feature.dependencies:
-                if not self.is_enabled(dep, request_id, visited):
-                    return False
-
-            # Check state
-            if feature.state == FeatureState.DISABLED:
-                return False
-            elif feature.state == FeatureState.ENABLED:
-                return True
-            elif feature.state in (
-                FeatureState.CANARY,
-                FeatureState.GRADUAL_ROLLOUT,
-                FeatureState.SHADOW,
-            ):
-                # Use consistent rollout based on request_id or random
-                if request_id:
-                    # Use HMAC with a secret key to prevent gaming
-                    # If no secret is configured, use a hash of machine-specific values
-                    # This prevents gaming but doesn't expose a hardcoded secret
-                    secret_key = os.environ.get("LITELLM_ROLLOUT_SECRET")
-
-                    if secret_key:
-                        # Use configured secret (prefer secure configuration)
-                        hash_value = int(
-                            hmac.new(
-                                secret_key.encode(),
-                                f"{feature_name}:{request_id}".encode(),
-                                hashlib.sha256,
-                            ).hexdigest()[:8],
-                            16,
-                        )
-                    else:
-                        # Fallback to hash without secret (less secure but no secret exposure)
-                        # Use multiple hash rounds to make reversal harder
-                        hash_value = int(
-                            hashlib.pbkdf2_hmac(
-                                "sha256",
-                                f"{feature_name}:{request_id}".encode(),
-                                b"fast-litellm-rollout-salt",  # Fixed salt, not a secret
-                                1000,  # Number of iterations
-                            ).hexdigest()[:8],
-                            16,
-                        )
-                    percentage = (hash_value % 100) + 1
-                else:
-                    import random
-
-                    percentage = random.randint(1, 100)
-
-                return percentage <= feature.rollout_percentage
-
-        return False
+        # Canary, gradual rollout and shadow: consistent per request ID, else random
+        if request_id:
+            percentage = _rollout_bucket(feature_name, request_id)
+        else:
+            percentage = random.randint(1, 100)
+        return percentage <= rollout_percentage
 
     def record_error(self, feature_name: str, error: Exception):
         """
