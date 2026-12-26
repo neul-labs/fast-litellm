@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - Existing sync and async performance wrappers now honor feature state changes, including automatic rollback and temporary disables (#100).
+- A slow first call no longer disables a feature. The Python feature flag manager now checks the moving average after at least 20 samples per feature (#99).
 - `litellm.token_counter` is no longer replaced, even with `FAST_LITELLM_RUST_TOKEN_COUNTING=true`. The Rust replacement returned different counts from LiteLLM for messages, tools, images, long texts and `litellm.disable_token_counter` ([#56](https://github.com/neul-labs/fast-litellm/issues/56)). The flag now only logs a warning; count plain text with `fast_litellm.SimpleTokenCounter` directly.
 - Requests rejected by the per-minute or per-hour limit no longer use up burst tokens, and requests rejected by the per-hour limit no longer count towards the per-minute limit ([#98](https://github.com/neul-labs/fast-litellm/issues/98))
 - `get_connection` with an endpoint that has no scheme, such as `api.openai.com`, no longer makes the connection pool refuse every later request ([#92](https://github.com/neul-labs/fast-litellm/issues/92))

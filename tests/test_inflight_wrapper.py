@@ -41,8 +41,9 @@ async def test_inflight_rust_call_does_not_prevent_rollback(monkeypatch):
     try:
         await asyncio.wait_for(started.wait(), timeout=timeout)
 
-        # Simulate the manager automatically disabling a slow feature.
-        manager.record_performance(feature, 2000)
+        # Simulate sustained slow calls while the first call is in flight.
+        for _ in range(20):
+            manager.record_performance(feature, 2000)
         assert not manager.is_enabled(feature)
 
         assert await asyncio.wait_for(wrapper("second"), timeout=timeout) == "python"
