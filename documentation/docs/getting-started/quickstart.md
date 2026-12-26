@@ -192,6 +192,18 @@ if __name__ == "__main__":
     main()
 ```
 
+## Using with LangGraph
+
+[`examples/langgraph_router_agent.py`](https://github.com/neul-labs/fast-litellm/blob/main/examples/langgraph_router_agent.py) is a small LangGraph agent. One node drops old messages that do not fit a token budget, counting them with `SimpleTokenCounter`. The next calls the model through a LiteLLM `Router` with two deployments and a fallback.
+
+Replies are mocked, so it needs no API key. From a clone of the repository:
+
+```bash
+uv run --extra examples python examples/langgraph_router_agent.py
+```
+
+To speed up the graph itself, see [fast-langgraph](https://github.com/neul-labs/fast-langgraph).
+
 ## Next Steps
 
 - [Features Overview](../features/overview.md) - Learn about all accelerated components
