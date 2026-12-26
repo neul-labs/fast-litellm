@@ -21,7 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - Rust token counting and routing are now opt-in. The wrappers default to LiteLLM because Rust token counts can omit message overhead, tools and images, and routing can be slower ([#11](https://github.com/neul-labs/fast-litellm/issues/11)). To restore either Rust implementation, set `FAST_LITELLM_RUST_TOKEN_COUNTING=true` or `FAST_LITELLM_RUST_ROUTING=true` before importing `fast_litellm`.
 - Minimum Rust toolchain for source builds is now 1.85 (required by PyO3 0.30)
-- Percentage rollouts pick their bucket with a keyed BLAKE2b hash instead of 1,000 rounds of PBKDF2, and hash outside the flag lock ([#114](https://github.com/neul-labs/fast-litellm/issues/114)). A given request ID still always gets the same answer, but which requests fall inside a percentage changes once on upgrade.
+- Percentage rollouts pick their bucket with a keyed BLAKE2b hash instead of 1,000 rounds of PBKDF2, and hash outside the flag lock ([#114](https://github.com/neul-labs/fast-litellm/issues/114)). **When you upgrade:** the new calculation can move existing request IDs between the enabled and disabled groups, even when the percentage stays the same. This happens once; after the upgrade each request ID keeps its new group for as long as the percentage and `LITELLM_ROLLOUT_SECRET` stay the same.
 
 ## [0.1.10] - 2026-05-07
 
