@@ -10,7 +10,6 @@ use dashmap::DashMap;
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::fs;
-use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::OnceLock;
 
@@ -184,23 +183,30 @@ impl Default for PricingData {
     }
 }
 
-/// Get the pricing data file path
-fn get_pricing_file_path() -> Option<PathBuf> {
-    // Try to find the pricing file from the build output
-    if let Ok(out_dir) = std::env::var("OUT_DIR") {
-        let path = PathBuf::from(out_dir).join("model_prices.json");
-        if path.exists() {
-            return Some(path);
+/// Pricing JSON embedded at build time.
+///
+/// `OUT_DIR` is unset in an installed wheel, so reading the file from a path only
+/// ever worked for `cargo run` in the source tree: a `pip install` loaded nothing and
+/// every model fell back to the hard-coded defaults. build.rs always writes the file,
+/// an empty `{}` when the download fails, so this is never absent.
+const EMBEDDED_PRICING: &str = include_str!(concat!(env!("OUT_DIR"), "/model_prices.json"));
+
+/// Operator override, deliberately opt-in: a stray `model_prices.json` in whatever
+/// directory the process started in used to replace the whole table without a word.
+const PRICING_FILE_ENV: &str = "FAST_LITELLM_PRICING_FILE";
+
+/// The pricing JSON to load: the override file when it is named and readable, else
+/// the table embedded at build time.
+fn read_pricing_json() -> String {
+    if let Ok(path) = std::env::var(PRICING_FILE_ENV) {
+        match fs::read_to_string(&path) {
+            Ok(content) => return content,
+            Err(e) => eprintln!(
+                "WARNING: {PRICING_FILE_ENV}={path} could not be read ({e}), using the table from build time"
+            ),
         }
     }
-
-    // Fall back to checking in the source directory (for local development)
-    let local_path = PathBuf::from("model_prices.json");
-    if local_path.exists() {
-        return Some(local_path);
-    }
-
-    None
+    EMBEDDED_PRICING.to_string()
 }
 
 /// Load pricing data from JSON file
@@ -210,101 +216,75 @@ fn load_pricing_data() -> PricingData {
     // Get stats reference for recording
     let stats = get_pricing_stats();
 
-    if let Some(pricing_file) = get_pricing_file_path() {
-        match fs::read_to_string(pricing_file) {
-            Ok(content) => {
-                match serde_json::from_str::<serde_json::Value>(&content) {
-                    Ok(json) => {
-                        // Parse the JSON structure (skip "sample_spec" key)
-                        if let Some(models) = json.as_object() {
-                            for (model_name, model_data) in models {
-                                // Skip the sample_spec entry
-                                if model_name == "sample_spec" {
-                                    continue;
-                                }
+    let content = read_pricing_json();
+    match serde_json::from_str::<serde_json::Value>(&content) {
+        Ok(json) => {
+            // Parse the JSON structure (skip "sample_spec" key)
+            if let Some(models) = json.as_object() {
+                for (model_name, model_data) in models {
+                    // Skip the sample_spec entry
+                    if model_name == "sample_spec" {
+                        continue;
+                    }
 
-                                if let Some(pricing_info) = model_data.as_object() {
-                                    let pricing = ModelPricing {
-                                        litellm_provider: pricing_info
-                                            .get("litellm_provider")
-                                            .and_then(|v| v.as_str().map(String::from)),
-                                        mode: pricing_info
-                                            .get("mode")
-                                            .and_then(|v| v.as_str().map(String::from)),
-                                        max_input_tokens: pricing_info
-                                            .get("max_input_tokens")
-                                            .and_then(|v| v.as_u64().map(|u| u as u32)),
-                                        max_output_tokens: pricing_info
-                                            .get("max_output_tokens")
-                                            .and_then(|v| v.as_u64().map(|u| u as u32)),
-                                        max_tokens: pricing_info
-                                            .get("max_tokens")
-                                            .and_then(|v| v.as_u64().map(|u| u as u32)),
-                                        input_cost_per_token: pricing_info
-                                            .get("input_cost_per_token")
-                                            .and_then(|v| v.as_f64()),
-                                        output_cost_per_token: pricing_info
-                                            .get("output_cost_per_token")
-                                            .and_then(|v| v.as_f64()),
-                                        output_cost_per_image: pricing_info
-                                            .get("output_cost_per_image")
-                                            .and_then(|v| v.as_f64()),
-                                        input_cost_per_pixel: pricing_info
-                                            .get("input_cost_per_pixel")
-                                            .and_then(|v| v.as_f64()),
-                                    };
+                    if let Some(pricing_info) = model_data.as_object() {
+                        let pricing = ModelPricing {
+                            litellm_provider: pricing_info
+                                .get("litellm_provider")
+                                .and_then(|v| v.as_str().map(String::from)),
+                            mode: pricing_info
+                                .get("mode")
+                                .and_then(|v| v.as_str().map(String::from)),
+                            max_input_tokens: pricing_info
+                                .get("max_input_tokens")
+                                .and_then(|v| v.as_u64().map(|u| u as u32)),
+                            max_output_tokens: pricing_info
+                                .get("max_output_tokens")
+                                .and_then(|v| v.as_u64().map(|u| u as u32)),
+                            max_tokens: pricing_info
+                                .get("max_tokens")
+                                .and_then(|v| v.as_u64().map(|u| u as u32)),
+                            input_cost_per_token: pricing_info
+                                .get("input_cost_per_token")
+                                .and_then(|v| v.as_f64()),
+                            output_cost_per_token: pricing_info
+                                .get("output_cost_per_token")
+                                .and_then(|v| v.as_f64()),
+                            output_cost_per_image: pricing_info
+                                .get("output_cost_per_image")
+                                .and_then(|v| v.as_f64()),
+                            input_cost_per_pixel: pricing_info
+                                .get("input_cost_per_pixel")
+                                .and_then(|v| v.as_f64()),
+                        };
 
-                                    // Only insert if it has chat/completion mode or has cost info
-                                    if pricing.mode.is_none()
-                                        || pricing.mode.as_ref().unwrap() != "image_generation"
-                                    {
-                                        data.insert(model_name.clone(), pricing);
-                                    }
-                                }
-                            }
-                            eprintln!(
-                                "Loaded {} model pricing entries from JSON",
-                                data.models.len()
-                            );
-                            stats.record_model_load(data.models.len());
-                            stats.record_json_loaded(true);
+                        // Only insert if it has chat/completion mode or has cost info
+                        if pricing.mode.is_none()
+                            || pricing.mode.as_ref().unwrap() != "image_generation"
+                        {
+                            data.insert(model_name.clone(), pricing);
                         }
                     }
-                    Err(e) => {
-                        // Only warn once per process
-                        static WARNED: std::sync::Once = std::sync::Once::new();
-                        WARNED.call_once(|| {
-                            eprintln!(
-                                "WARNING: Failed to parse model pricing JSON: {}. Using defaults.",
-                                e
-                            );
-                        });
-                        stats.record_json_loaded(false);
-                    }
                 }
-            }
-            Err(e) => {
-                // Only warn once per process
-                static WARNED: std::sync::Once = std::sync::Once::new();
-                WARNED.call_once(|| {
-                    eprintln!(
-                        "WARNING: Failed to read model pricing file: {}. Using defaults.",
-                        e
-                    );
-                });
-                stats.record_json_loaded(false);
+                eprintln!(
+                    "Loaded {} model pricing entries from JSON",
+                    data.models.len()
+                );
+                stats.record_model_load(data.models.len());
+                stats.record_json_loaded(true);
             }
         }
-    } else {
-        // Only warn once per process
-        static WARNED: std::sync::Once = std::sync::Once::new();
-        WARNED.call_once(|| {
-            eprintln!(
-                "WARNING: Model pricing file not found. Using embedded defaults. \
-                Run 'DOWNLOAD_MODEL_PRICING=1 cargo build' to download latest pricing."
-            );
-        });
-        stats.record_json_loaded(false);
+        Err(e) => {
+            // Only warn once per process
+            static WARNED: std::sync::Once = std::sync::Once::new();
+            WARNED.call_once(|| {
+                eprintln!(
+                    "WARNING: Failed to parse model pricing JSON: {}. Using defaults.",
+                    e
+                );
+            });
+            stats.record_json_loaded(false);
+        }
     }
 
     data
@@ -431,5 +411,35 @@ mod tests {
 
         data.insert("unknown".to_string(), pricing(3.0));
         assert_eq!(input_cost(&data, "unknown"), Some(3.0));
+    }
+    #[test]
+    fn embedded_pricing_json_is_readable_and_well_formed() {
+        // The whole wheel path depends on this: an installed package has no OUT_DIR,
+        // so anything but the embedded table would load nothing.
+        let content = read_pricing_json();
+        assert!(!content.trim().is_empty());
+        assert!(serde_json::from_str::<serde_json::Value>(&content).is_ok());
+    }
+
+    #[test]
+    fn a_named_pricing_file_replaces_the_embedded_table() {
+        let dir = std::env::temp_dir().join(format!("fast-litellm-pricing-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let path = dir.join("custom.json");
+        std::fs::write(&path, "{\"custom-model\": {\"input_cost_per_token\": 1.0}}")
+            .expect("write");
+
+        // SAFETY: single test binary, and both variables are only read here.
+        unsafe {
+            std::env::set_var(PRICING_FILE_ENV, path.to_str().expect("utf-8 path"));
+        }
+        let content = read_pricing_json();
+        unsafe {
+            std::env::remove_var(PRICING_FILE_ENV);
+        }
+        assert!(content.contains("custom-model"));
+        assert!(!content.contains("sample_spec"));
+
+        std::fs::remove_dir_all(&dir).ok();
     }
 }
