@@ -49,3 +49,15 @@ def test_trim_keeps_the_system_message_and_the_newest_that_fit(example):
     # The newest message is kept even when nothing fits.
     assert example.trim_messages(messages, 0) == [system, new]
     assert example.trim_messages([old, new], 0) == [new]
+
+
+def test_trim_does_not_start_on_a_reply_without_its_question(example):
+    question = {"role": "user", "content": "an old question"}
+    reply = {"role": "assistant", "content": "an old reply"}
+    new = {"role": "user", "content": "a new question"}
+    counts = example.counter.count_tokens_batch(
+        [m["content"] for m in (reply, new)], example.MODEL
+    )
+
+    # The reply fits the budget, but its question does not.
+    assert example.trim_messages([question, reply, new], sum(counts)) == [new]

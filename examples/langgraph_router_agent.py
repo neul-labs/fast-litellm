@@ -38,7 +38,7 @@ TOKEN_BUDGET = 40
 counter = fast_litellm.SimpleTokenCounter()
 
 
-def deployment(group, model):
+def deployment(group: str, model: str) -> dict:
     # The key is never used, because every reply is mocked.
     return {
         "model_name": group,
@@ -63,7 +63,7 @@ class State(TypedDict):
     model: str  # the model that replied
 
 
-def trim_messages(messages, budget=TOKEN_BUDGET):
+def trim_messages(messages: list, budget: int = TOKEN_BUDGET) -> list:
     """Keep the system message and the newest messages that fit the budget.
 
     The newest message is always kept, even when it is over the budget alone.
@@ -77,14 +77,17 @@ def trim_messages(messages, budget=TOKEN_BUDGET):
     while start > first and used + counts[start - 1] <= budget:
         start -= 1
         used += counts[start]
+    # Do not start on a reply whose question was dropped: some providers reject it.
+    while start < len(messages) - 1 and messages[start]["role"] == "assistant":
+        start += 1
     return messages[:first] + messages[start:]
 
 
-def trim(state):
+def trim(state: State) -> dict:
     return {"prompt": trim_messages(state["messages"])}
 
 
-def call_llm(state):
+def call_llm(state: State) -> dict:
     question = state["prompt"][-1]["content"]
     response = router.completion(
         model="chat",
@@ -108,7 +111,7 @@ def build_graph():
     return graph.compile(checkpointer=InMemorySaver())
 
 
-def main():
+def main() -> None:
     graph = build_graph()
     config = {"configurable": {"thread_id": "demo"}}
 
