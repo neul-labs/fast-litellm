@@ -168,6 +168,21 @@ def test_performance_rollback_uses_moving_average(manager):
     assert not manager.is_enabled(FEATURE)
 
 
+def test_performance_rollback_restarts_warmup(manager, tmp_path):
+    for _ in range(20):
+        manager.record_performance(FEATURE, 2000)
+    assert not manager.is_enabled(FEATURE)
+
+    path = tmp_path / "flags.json"
+    path.write_text(json.dumps({"features": {FEATURE: {"state": "enabled"}}}))
+    manager._load_config_file(str(path))
+    for _ in range(19):
+        manager.record_performance(FEATURE, 2000)
+    assert manager.is_enabled(FEATURE)
+    manager.record_performance(FEATURE, 2000)
+    assert not manager.is_enabled(FEATURE)
+
+
 def test_performance_warmup_is_per_feature(manager, monkeypatch):
     monkeypatch.setenv("FAST_LITELLM_RUST_ROUTING", "enabled")
     manager._load_env_overrides()
