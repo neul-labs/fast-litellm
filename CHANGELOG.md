@@ -49,6 +49,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.1.0] - 2024-12-10
 
 ### Added
+- Added a docs page for using fast-litellm with LangChain, LangGraph, CrewAI, PydanticAI and fastagentic.
 - Initial release of Fast LiteLLM - high-performance Rust acceleration for LiteLLM
 - Advanced routing with multiple strategies (simple_shuffle, least_busy, latency_based, cost_based)
 - Token counting using tiktoken-rs with model-specific encodings (cl100k, o200k, p50k, r50k)

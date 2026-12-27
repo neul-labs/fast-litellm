@@ -73,6 +73,7 @@ nav:
     - Routing: features/routing.md
   - Guides:
     - Configuration: guides/configuration.md
+    - Agent Frameworks: guides/agent-frameworks.md
     - Performance Tuning: guides/performance.md
     - Monitoring: guides/monitoring.md
     - Proxy Integration: guides/proxy-integration.md
