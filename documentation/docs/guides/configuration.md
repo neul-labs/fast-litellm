@@ -6,22 +6,29 @@ Fast LiteLLM works with zero configuration, but provides extensive options for f
 
 ### Global Settings
 
+All variables use the `FAST_LITELLM_` prefix; the older `LITELLM_RUST_` prefix is
+still read with a deprecation warning.
+
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `FAST_LITELLM_ENABLED` | `true` | Enable/disable all acceleration |
-| `FAST_LITELLM_FEATURE_CONFIG` | - | Path to JSON configuration file |
+| `FAST_LITELLM_ENABLED` | `true` | Enable/disable all acceleration (`false`, `0` or `disabled` turns features off) |
+| `FAST_LITELLM_DISABLE_ALL` | `false` | Set to `true` to disable every feature |
+| `FAST_LITELLM_FEATURE_CONFIG` | - | Path to a JSON configuration file |
+| `FAST_LITELLM_ALERT_FILE` | - | Path where performance-monitor alerts are written |
 
 ### Feature Toggles
 
-Enable or disable specific features:
+Each feature is controlled by `FAST_LITELLM_<FEATURE_NAME>` (upper-case):
 
-```bash
-# Disable specific features
-export FAST_LITELLM_RUST_ROUTING=false
-export FAST_LITELLM_RUST_TOKEN_COUNTING=false
-export FAST_LITELLM_RUST_RATE_LIMITING=false
-export FAST_LITELLM_RUST_CONNECTION_POOLING=false
-```
+| Variable | Feature |
+|----------|---------|
+| `FAST_LITELLM_RUST_ROUTING` | Rust routing |
+| `FAST_LITELLM_RUST_TOKEN_COUNTING` | Rust token counting toggle (no longer patches LiteLLM; logs a warning) |
+| `FAST_LITELLM_RUST_RATE_LIMITING` | Rust rate limiting |
+| `FAST_LITELLM_RUST_CONNECTION_POOLING` | Rust connection pooling |
+| `FAST_LITELLM_BATCH_TOKEN_COUNTING` | Batch token counting |
+| `FAST_LITELLM_ASYNC_ROUTING` | Async routing |
+| `FAST_LITELLM_PERFORMANCE_MONITORING` | Performance monitoring |
 
 ### Gradual Rollout
 
