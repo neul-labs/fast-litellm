@@ -457,13 +457,13 @@ def enhanced_apply_acceleration(rust_extensions_module) -> bool:
         logger.error(f"Could not access Rust extensions: {e}")
         return False
 
-    # Patch routing components with feature flag
-    if hasattr(fast_litellm, "AdvancedRouter"):
-        total_patches += 1
-        if enhanced_patch_class(
-            "litellm.router", "Router", fast_litellm.AdvancedRouter, "rust_routing"
-        ):
-            success_count += 1
+    # LiteLLM's Router is left untouched: Rust routing is available through
+    # fast_litellm.AdvancedRouter as a standalone API (see docs/features/routing.md).
+    if hasattr(fast_litellm, "AdvancedRouter") and is_enabled("rust_routing"):
+        logger.info(
+            "FAST_LITELLM_RUST_ROUTING is set; use fast_litellm.AdvancedRouter "
+            "directly. litellm.Router is not patched."
+        )
 
     # Token counting is not patched. LiteLLM's token_counter counts message
     # framing, tools, images, PDFs and custom tokenizers, and extrapolates long

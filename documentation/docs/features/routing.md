@@ -27,17 +27,14 @@ The router helps you:
 
 ### Opt in to Rust routing
 
-The `litellm.router.Router` wrapper uses LiteLLM by default. To try Rust routing, set the flag before importing `fast_litellm`:
-
-```bash
-export FAST_LITELLM_RUST_ROUTING=true
-```
+`litellm.Router` / `litellm.router.Router` are **not patched**: the Rust router
+does not accept LiteLLM's `model_list` and `Router` arguments, so Fast LiteLLM
+leaves LiteLLM's Router intact. Use `AdvancedRouter` directly:
 
 ```python
-import fast_litellm
-from fast_litellm.feature_flags import is_enabled
+from fast_litellm import AdvancedRouter
 
-print(is_enabled("rust_routing"))
+router = AdvancedRouter(strategy="simple_shuffle")
 ```
 
 ### Direct API Access

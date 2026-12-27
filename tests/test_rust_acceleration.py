@@ -115,3 +115,16 @@ class TestRustWithLiteLLM:
 if __name__ == "__main__":
     # Run tests with verbose output
     pytest.main([__file__, "-v", "-s"])
+
+
+def test_litellm_router_is_not_patched(monkeypatch):
+    monkeypatch.setenv("FAST_LITELLM_RUST_ROUTING", "true")
+    import litellm
+    import litellm.router
+
+    import fast_litellm
+    import fast_litellm.enhanced_monkeypatch  # noqa: F401
+
+    router = litellm.Router(model_list=[{"model_name": "gpt-4o-mini", "litellm_params": {"model": "gpt-4o-mini"}}])
+    assert isinstance(router, litellm.router.Router)
+    assert litellm.router.Router.__name__ == "Router"
