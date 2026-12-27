@@ -270,6 +270,15 @@ def publish_metrics():
 
 ## Alerting
 
+### Sustained performance alerts
+
+The Python `PerformanceMonitor` evaluates alerts when you record a metric.
+For example, if average `rust_routing` latency exceeds 500 ms, the first
+observation starts a 60-second timer. A reading at or below 500 ms clears
+the timer. If the average stays above 500 ms, the first observation at or
+after 60 seconds triggers one alert. Further high readings stay silent
+until the average recovers and a new breach starts another timer.
+
 ### Error Threshold Alerts
 
 ```python

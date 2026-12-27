@@ -172,6 +172,9 @@ def test_alert_requires_sustained_violation_and_rearms():
     try:
         component = "rust_routing"
         for elapsed, duration, expected in [
+            # Recovery before the first minute must restart the timer.
+            (-60, 600, 0),
+            (-1, 100, 0),
             (0, 600, 0),
             (59, 600, 0),
             (60, 600, 1),
