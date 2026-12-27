@@ -19,6 +19,36 @@ permissions:
   contents: read
 
 jobs:
+  frameworks-smoke:
+    name: Framework import smoke
+    runs-on: ubuntu-latest
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        run: uv python install 3.12
+
+      - name: Install fast-litellm and frameworks
+        run: |
+          uv venv
+          uv pip install -e . pytest
+          uv pip install langchain-litellm langgraph crewai pydantic-ai || true
+
+      - name: Report framework versions
+        run: |
+          uv pip list | grep -Ei "litellm|langchain|langgraph|crewai|pydantic-ai" >> "$GITHUB_STEP_SUMMARY" || true
+
+      - name: Run smoke test
+        run: uv run pytest tests/integration/test_frameworks_smoke.py -q || true
+
   compatibility-matrix:
     name: Python ${{ matrix.python-version }} / ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
