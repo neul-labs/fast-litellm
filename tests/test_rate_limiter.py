@@ -52,3 +52,54 @@ def test_named_keys_are_tracked_per_instance():
         pass
 
     assert b.is_allowed("shared-name")
+
+
+def test_cleanup_idle_evicts_10000_keys_with_zero_threshold():
+    limiter = SimpleRateLimiter(requests_per_minute=60)
+    for i in range(10_000):
+        limiter.check(f"key-{i}")
+
+    assert len(limiter.get_stats()) >= 10_000
+    removed = limiter.cleanup_idle(0)
+
+    assert removed >= 10_000
+    assert limiter.get_stats() == {}
+
+
+def test_remove_key_evicts_single_key_and_resets_state():
+    limiter = SimpleRateLimiter(requests_per_minute=60)
+    while limiter.is_allowed("user-a"):
+        pass
+    assert not limiter.is_allowed("user-a")
+    assert limiter.is_allowed("user-b")
+
+    assert limiter.remove_key("user-a") is True
+    assert limiter.remove_key("user-a") is False
+
+    stats = limiter.get_stats()
+    assert "user-a" not in stats
+    assert "user-b" in stats
+
+    # Re-checking after removal starts with a fresh bucket.
+    assert limiter.is_allowed("user-a")
+
+
+def test_cleanup_idle_keeps_recently_seen_keys():
+    limiter = SimpleRateLimiter(requests_per_minute=60)
+    assert limiter.is_allowed("recent-user")
+
+    assert limiter.cleanup_idle(60_000) == 0
+    assert "recent-user" in limiter.get_stats()
+
+
+def test_module_level_rate_limit_cleanup():
+    key = "test-module-cleanup-key"
+    result = _rust.check_rate_limit(key)
+    assert result["allowed"] is True
+    assert key in _rust.get_rate_limit_stats()
+
+    assert _rust.cleanup_idle_rate_limits(60_000) == 0
+    assert key in _rust.get_rate_limit_stats()
+
+    assert _rust.remove_rate_limit_key(key) is True
+    assert key not in _rust.get_rate_limit_stats()
