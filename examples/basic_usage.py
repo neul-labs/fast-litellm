@@ -76,7 +76,7 @@ def main():
     print("-" * 50)
 
     model_info = litellm.get_model_info("gpt-3.5-turbo")
-    print(f"✓ Model: gpt-3.5-turbo")
+    print("✓ Model: gpt-3.5-turbo")
     print(f"✓ Max tokens: {model_info.get('max_tokens', 'unknown')}")
     print(f"✓ Max input tokens: {model_info.get('max_input_tokens', 'unknown')}")
     print()
