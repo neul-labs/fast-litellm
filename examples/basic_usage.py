@@ -9,10 +9,9 @@ This example shows how to:
 4. Monitor performance
 """
 
-import litellm
+import fast_litellm  # noqa: I001  # Import before litellm to enable acceleration
 
-# IMPORTANT: Import fast_litellm FIRST to enable acceleration
-import fast_litellm
+import litellm
 
 
 def main():
@@ -49,26 +48,30 @@ def main():
         print(f"{status_symbol} {feature_name}: {'enabled' if enabled else 'disabled'}")
     print()
 
-    # 3. Use LiteLLM with acceleration (token counting)
+    # 3. Count tokens in plain text
     print("3. Token Counting with Rust Acceleration")
     print("-" * 50)
 
-    # Example 1: Encode text to tokens
+    counter = fast_litellm.SimpleTokenCounter()
+
     text = "Hello, world! This is a test of Fast LiteLLM."
-    tokens = litellm.encode(model="gpt-3.5-turbo", text=text)
+    token_count = counter.count_tokens(text, model="gpt-3.5-turbo")
     print(f"✓ Text: '{text}'")
-    print(f"✓ Tokens: {len(tokens)}")
-    print(f"✓ First few tokens: {tokens[:5]}")
+    print(f"✓ Tokens: {token_count}")
+
+    texts = ["First text to count", "Second text to count"]
+    counts = counter.count_tokens_batch(texts, model="gpt-3.5-turbo")
+    print(f"✓ Batch counts: {counts}")
     print()
 
-    # Example 2: Count tokens in messages
+    # For chat messages, tools or images, use LiteLLM's own counter
     messages = [
         {"role": "system", "content": "You are a helpful assistant."},
         {"role": "user", "content": "What is 2+2?"},
     ]
-    token_count = litellm.token_counter(model="gpt-3.5-turbo", messages=messages)
+    message_tokens = litellm.token_counter(model="gpt-3.5-turbo", messages=messages)
     print(f"✓ Messages: {len(messages)} messages")
-    print(f"✓ Total tokens: {token_count}")
+    print(f"✓ Message tokens (LiteLLM's own counter): {message_tokens}")
     print()
 
     # 4. Check model information (uses accelerated lookups)
@@ -76,7 +79,7 @@ def main():
     print("-" * 50)
 
     model_info = litellm.get_model_info("gpt-3.5-turbo")
-    print(f"✓ Model: gpt-3.5-turbo")
+    print("✓ Model: gpt-3.5-turbo")
     print(f"✓ Max tokens: {model_info.get('max_tokens', 'unknown')}")
     print(f"✓ Max input tokens: {model_info.get('max_input_tokens', 'unknown')}")
     print()
