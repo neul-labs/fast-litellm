@@ -99,6 +99,10 @@ docs = [
     "pymdown-extensions>=10.0.0",
 ]
 
+examples = [
+    "langchain-litellm>=0.2.0",
+]
+
 [tool.maturin]
 python-source = "."
 module-name = "fast_litellm._rust"

@@ -21,16 +21,13 @@ def test_request_id_rollout_bucket(monkeypatch, secret):
     ):
         monkeypatch.delenv(key, raising=False)
     monkeypatch.setenv("FAST_LITELLM_RUST_ROUTING", "rollout:50")
-    message = f"{feature_name}:{request_id}".encode()
     if secret is None:
         monkeypatch.delenv("LITELLM_ROLLOUT_SECRET", raising=False)
-        digest = hashlib.pbkdf2_hmac(
-            "sha256", message, b"fast-litellm-rollout-salt", 1000
-        )
     else:
         monkeypatch.setenv("LITELLM_ROLLOUT_SECRET", secret)
-        digest = hmac.digest(secret.encode(), message, "sha256")
-    bucket = int.from_bytes(digest[:4], "big") % 100 + 1
+    from fast_litellm.feature_flags import rollout_bucket
+
+    bucket = rollout_bucket(feature_name, request_id)
 
     manager = FeatureFlagManager()
     manager._features[feature_name].rollout_percentage = bucket - 1

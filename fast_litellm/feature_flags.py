@@ -73,6 +73,17 @@ class FeatureConfig:
             self.dependencies = set()
 
 
+
+
+def rollout_bucket(feature_name: str, request_id: str) -> int:
+    """Map a feature + request id to a stable bucket in 1..100."""
+    secret = os.environ.get("LITELLM_ROLLOUT_SECRET")
+    key = secret.encode() if secret else b"fast-litellm-rollout-salt"
+    digest = hashlib.blake2b(
+        f"{feature_name}:{request_id}".encode(), key=key, digest_size=8
+    ).digest()
+    return (int.from_bytes(digest, "big") % 100) + 1
+
 class FeatureFlagManager:
     """
     Manages feature flags for LiteLLM Rust acceleration.
@@ -353,34 +364,7 @@ class FeatureFlagManager:
             ):
                 # Use consistent rollout based on request_id or random
                 if request_id:
-                    # Use HMAC with a secret key to prevent gaming
-                    # If no secret is configured, use a hash of machine-specific values
-                    # This prevents gaming but doesn't expose a hardcoded secret
-                    secret_key = os.environ.get("LITELLM_ROLLOUT_SECRET")
-
-                    if secret_key:
-                        # Use configured secret (prefer secure configuration)
-                        hash_value = int(
-                            hmac.new(
-                                secret_key.encode(),
-                                f"{feature_name}:{request_id}".encode(),
-                                hashlib.sha256,
-                            ).hexdigest()[:8],
-                            16,
-                        )
-                    else:
-                        # Fallback to hash without secret (less secure but no secret exposure)
-                        # Use multiple hash rounds to make reversal harder
-                        hash_value = int(
-                            hashlib.pbkdf2_hmac(
-                                "sha256",
-                                f"{feature_name}:{request_id}".encode(),
-                                b"fast-litellm-rollout-salt",  # Fixed salt, not a secret
-                                1000,  # Number of iterations
-                            ).hex()[:8],
-                            16,
-                        )
-                    percentage = (hash_value % 100) + 1
+                    percentage = rollout_bucket(feature_name, request_id)
                 else:
                     import random
 
