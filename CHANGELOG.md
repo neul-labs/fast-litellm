@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `examples/langgraph_router_agent.py`: a LangGraph agent that trims old messages with `SimpleTokenCounter` and calls the model through a LiteLLM `Router` with a fallback. It runs without an API key; install its dependency with the new `examples` extra ([#105](https://github.com/neul-labs/fast-litellm/issues/105))
+
 ### Security
 - Upgraded PyO3 from 0.24 to 0.30 to fix RUSTSEC-2026-0176 (out-of-bounds read in `PyList`/`PyTuple` iterator `nth`/`nth_back`) and RUSTSEC-2026-0177 (missing `Sync` bound on `PyCFunction::new_closure`)
 
