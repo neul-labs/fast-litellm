@@ -2,7 +2,17 @@
 Health check and diagnostics for Fast LiteLLM Rust acceleration.
 """
 
-from typing import Any, Dict
+from typing import Any, Dict, Optional
+
+
+def _load_rust() -> Optional[Any]:
+    """Return the compiled Rust extension module, or None if unavailable."""
+    try:
+        from fast_litellm import _rust  # type: ignore[attr-defined]
+
+        return _rust
+    except ImportError:
+        return None
 
 
 def health_check() -> Dict[str, Any]:
@@ -12,24 +22,20 @@ def health_check() -> Dict[str, Any]:
     Returns:
         Dict[str, Any]: Health check results
     """
-    try:
-        from fast_litellm import _rust
+    rust = _load_rust()
+    rust_available = rust is not None
 
-        rust_available = True
-    except ImportError:
-        rust_available = False
+    results: Dict[str, Any] = {"rust_acceleration_available": rust_available, "components": {}}
 
-    results = {"rust_acceleration_available": rust_available, "components": {}}
-
-    if not rust_available:
+    if rust is None:
         results["error"] = "Rust acceleration is not available"
         results["message"] = "Install from source with maturin for full acceleration"
         return results
 
     # Check if health_check function exists in Rust module
-    if hasattr(_rust, "health_check"):
+    if hasattr(rust, "health_check"):
         try:
-            rust_health = _rust.health_check()
+            rust_health = rust.health_check()
             results["components"]["rust"] = rust_health
             results["overall_healthy"] = rust_health.get("status") == "ok"
         except Exception as e:
@@ -52,23 +58,19 @@ def get_performance_stats() -> Dict[str, Any]:
     Returns:
         Dict[str, Any]: Performance statistics
     """
-    try:
-        from fast_litellm import _rust
+    rust = _load_rust()
+    rust_available = rust is not None
 
-        rust_available = True
-    except ImportError:
-        rust_available = False
+    stats: Dict[str, Any] = {"rust_acceleration_available": rust_available, "components": {}}
 
-    stats = {"rust_acceleration_available": rust_available, "components": {}}
-
-    if not rust_available:
+    if rust is None:
         stats["error"] = "Rust acceleration is not available"
         return stats
 
     # Get stats if available
-    if hasattr(_rust, "get_performance_stats"):
+    if hasattr(rust, "get_performance_stats"):
         try:
-            stats["components"]["rust"] = _rust.get_performance_stats()
+            stats["components"]["rust"] = rust.get_performance_stats()
         except Exception as e:
             stats["components"]["rust"] = {"error": str(e)}
     else:
@@ -93,12 +95,11 @@ def get_version_info() -> Dict[str, Any]:
     except Exception:
         version = "unknown"
 
-    try:
-        from fast_litellm import _rust
-
-        rust_version = getattr(_rust, "__version__", "0.1.0")
+    rust = _load_rust()
+    if rust is not None:
+        rust_version = getattr(rust, "__version__", "0.1.0")
         rust_available = True
-    except ImportError:
+    else:
         rust_version = "not installed"
         rust_available = False
 
