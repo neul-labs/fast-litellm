@@ -4,16 +4,26 @@ Fast LiteLLM works with zero configuration, but provides extensive options for f
 
 ## Environment Variables
 
-### Global Settings
+Every variable the package reads is listed below. All of them are optional.
 
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `FAST_LITELLM_ENABLED` | `true` | Enable/disable all acceleration |
-| `FAST_LITELLM_FEATURE_CONFIG` | - | Path to JSON configuration file |
+| Variable | Accepted values | Default | What it does | Legacy alias |
+|----------|-----------------|---------|--------------|--------------|
+| `FAST_LITELLM_ENABLED` | `true`/`false` (also `enabled`/`disabled`, `1`/`0`) | `true` | Global switch for all acceleration; `false` disables every feature. | none |
+| `FAST_LITELLM_DISABLE_ALL` | `true`/`false` | unset | When `true`, disables every acceleration feature (same effect as `FAST_LITELLM_ENABLED=false`). | `LITELLM_RUST_DISABLE_ALL` |
+| `FAST_LITELLM_FEATURE_CONFIG` | path to a JSON file | unset | Loads feature flag overrides from the given configuration file. | `LITELLM_RUST_FEATURE_CONFIG` |
+| `FAST_LITELLM_RUST_ROUTING` | feature toggle value (see below) | `false` | Rust routing acceleration. | `LITELLM_RUST_RUST_ROUTING` |
+| `FAST_LITELLM_RUST_TOKEN_COUNTING` | feature toggle value | `false` | Rust token counting acceleration. | `LITELLM_RUST_RUST_TOKEN_COUNTING` |
+| `FAST_LITELLM_RUST_RATE_LIMITING` | feature toggle value | enabled, rollout `90` | Rust rate limiting acceleration. | `LITELLM_RUST_RUST_RATE_LIMITING` |
+| `FAST_LITELLM_RUST_CONNECTION_POOLING` | feature toggle value | enabled, rollout `50` | Rust connection pooling acceleration. | `LITELLM_RUST_RUST_CONNECTION_POOLING` |
+| `FAST_LITELLM_BATCH_TOKEN_COUNTING` | feature toggle value | enabled, canary `10` | Rust batch token counting acceleration. | `LITELLM_RUST_BATCH_TOKEN_COUNTING` |
+| `FAST_LITELLM_ASYNC_ROUTING` | feature toggle value | enabled, shadow `5` | Async routing acceleration (shadow mode by default). | `LITELLM_RUST_ASYNC_ROUTING` |
+| `FAST_LITELLM_PERFORMANCE_MONITORING` | feature toggle value | enabled, rollout `100` | Performance monitoring. | `LITELLM_RUST_PERFORMANCE_MONITORING` |
+| `FAST_LITELLM_ALERT_FILE` | file path | unset | Append performance alerts as JSON lines to this file. | `LITELLM_RUST_ALERT_FILE` |
+| `LITELLM_ROLLOUT_SECRET` | string | unset | Secret used to hash rollout bucket assignments deterministically. | none |
 
 ### Feature Toggles
 
-Enable or disable specific features:
+Each per-feature variable accepts a feature toggle value:
 
 ```bash
 # Disable specific features
@@ -22,6 +32,9 @@ export FAST_LITELLM_RUST_TOKEN_COUNTING=false
 export FAST_LITELLM_RUST_RATE_LIMITING=false
 export FAST_LITELLM_RUST_CONNECTION_POOLING=false
 ```
+
+The legacy `LITELLM_RUST_*` names are still read (and log a deprecation
+warning); prefer the `FAST_LITELLM_*` names.
 
 ### Gradual Rollout
 
