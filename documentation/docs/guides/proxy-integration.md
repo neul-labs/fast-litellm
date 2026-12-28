@@ -1,5 +1,9 @@
 # Proxy Integration
 
+`FAST_LITELLM_RUST_ROUTING` remains accepted for feature-status compatibility,
+but does not change LiteLLM routing. `AdvancedRouter` is standalone and does
+not replace the proxy's LiteLLM Router.
+
 Fast LiteLLM accelerates LiteLLM through import-time monkeypatching. When running the LiteLLM proxy server, the key requirement is ensuring `fast_litellm` is imported **before** the proxy server loads `litellm`.
 
 ## Gunicorn
@@ -109,7 +113,6 @@ services:
     ports:
       - "4000:4000"
     environment:
-      - FAST_LITELLM_RUST_ROUTING=enabled
       - FAST_LITELLM_RUST_RATE_LIMITING=enabled
       - LITELLM_MASTER_KEY=${LITELLM_MASTER_KEY}
     volumes:
@@ -137,7 +140,6 @@ User=litellm
 Group=litellm
 WorkingDirectory=/opt/litellm
 Environment="PATH=/opt/litellm/venv/bin"
-Environment="FAST_LITELLM_RUST_ROUTING=enabled"
 Environment="FAST_LITELLM_RUST_RATE_LIMITING=enabled"
 ExecStart=/opt/litellm/venv/bin/gunicorn app:app \
     --preload \

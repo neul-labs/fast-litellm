@@ -257,6 +257,9 @@ stats = pool.get_stats()
 ### AdvancedRouter
 
 Router with multiple strategies (simple_shuffle, least_busy, latency_based, cost_based).
+This is a standalone Fast LiteLLM API. It does not replace LiteLLM's `Router`;
+LiteLLM routing depends on alias resolution and weighted-selection behavior that
+this API does not currently implement.
 
 ```python
 from fast_litellm import _rust
@@ -352,13 +355,14 @@ else:
 
 Configure behavior via environment variables:
 
+`FAST_LITELLM_RUST_ROUTING` remains accepted and reflected by feature status,
+but has no effect on LiteLLM routing and does not patch LiteLLM's Router. Use
+`AdvancedRouter` directly for its standalone Rust routing API.
+
 ```bash
 # Disable specific features
 export FAST_LITELLM_RUST_ROUTING=false
 export FAST_LITELLM_RUST_TOKEN_COUNTING=false
-
-# Enable canary rollout (10% of traffic)
-export FAST_LITELLM_RUST_ROUTING=canary:10
 
 # Custom configuration file
 export FAST_LITELLM_FEATURE_CONFIG=/path/to/config.json
