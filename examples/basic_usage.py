@@ -9,10 +9,9 @@ This example shows how to:
 4. Monitor performance
 """
 
-import litellm
-
 # IMPORTANT: Import fast_litellm FIRST to enable acceleration
-import fast_litellm
+import fast_litellm  # noqa: I001
+import litellm
 
 
 def main():
@@ -49,26 +48,30 @@ def main():
         print(f"{status_symbol} {feature_name}: {'enabled' if enabled else 'disabled'}")
     print()
 
-    # 3. Use LiteLLM with acceleration (token counting)
+    # 3. Use SimpleTokenCounter for Rust-accelerated token counting
     print("3. Token Counting with Rust Acceleration")
     print("-" * 50)
 
-    # Example 1: Encode text to tokens
+    counter = fast_litellm.SimpleTokenCounter()
+
+    # Example 1: Count tokens in a plain text string
     text = "Hello, world! This is a test of Fast LiteLLM."
-    tokens = litellm.encode(model="gpt-3.5-turbo", text=text)
+    token_count = counter.count_tokens(text, model="gpt-3.5-turbo")
     print(f"✓ Text: '{text}'")
-    print(f"✓ Tokens: {len(tokens)}")
-    print(f"✓ First few tokens: {tokens[:5]}")
+    print(f"✓ Tokens: {token_count}")
     print()
 
-    # Example 2: Count tokens in messages
+    # Example 2: Count tokens across the text of several messages
     messages = [
         {"role": "system", "content": "You are a helpful assistant."},
         {"role": "user", "content": "What is 2+2?"},
     ]
-    token_count = litellm.token_counter(model="gpt-3.5-turbo", messages=messages)
+    prompt_text = "\n".join(m["content"] for m in messages)
+    token_count = counter.count_tokens(prompt_text, model="gpt-3.5-turbo")
     print(f"✓ Messages: {len(messages)} messages")
     print(f"✓ Total tokens: {token_count}")
+    print()
+    print("Note: litellm.token_counter stays LiteLLM's own implementation.")
     print()
 
     # 4. Check model information (uses accelerated lookups)
@@ -76,7 +79,7 @@ def main():
     print("-" * 50)
 
     model_info = litellm.get_model_info("gpt-3.5-turbo")
-    print(f"✓ Model: gpt-3.5-turbo")
+    print("✓ Model: gpt-3.5-turbo")
     print(f"✓ Max tokens: {model_info.get('max_tokens', 'unknown')}")
     print(f"✓ Max input tokens: {model_info.get('max_input_tokens', 'unknown')}")
     print()
