@@ -106,11 +106,6 @@ impl FeatureFlagManager {
             FeatureState::GradualRollout { percentage: 10 },
         );
         manager.add_flag("rust_token_counting".to_string(), FeatureState::Enabled);
-        manager.add_flag(
-            "rust_rate_limiting".to_string(),
-            FeatureState::GradualRollout { percentage: 25 },
-        );
-        manager.add_flag("rust_connection_pool".to_string(), FeatureState::Canary);
 
         manager
     }

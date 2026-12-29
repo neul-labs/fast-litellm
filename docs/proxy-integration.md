@@ -8,7 +8,7 @@ This guide covers deploying Fast LiteLLM with LiteLLM's proxy server for product
 but does not change LiteLLM routing. `AdvancedRouter` is a standalone API and
 does not replace the proxy's LiteLLM Router.
 
-Fast LiteLLM accelerates LiteLLM through import-time monkeypatching. For proxy mode, the key is ensuring `fast_litellm` is imported **before** the proxy server loads `litellm`.
+Importing Fast LiteLLM installs no proxy patches. Call the standalone rate limiter, connection pool and batch token counter explicitly.
 
 ## Gunicorn Deployment
 
@@ -19,7 +19,7 @@ The simplest approach is a two-line wrapper module.
 **Create `app.py`:**
 
 ```python
-import fast_litellm  # Apply acceleration before litellm loads
+import fast_litellm
 from litellm.proxy.proxy_server import app
 ```
 
@@ -29,10 +29,7 @@ from litellm.proxy.proxy_server import app
 gunicorn app:app --preload -w 4 -k uvicorn.workers.UvicornWorker -b 0.0.0.0:4000
 ```
 
-The `--preload` flag is important: it loads the app in the master process before forking workers. This means:
-- Fast LiteLLM patches litellm once in the master process
-- All workers inherit the accelerated components
-- No redundant patching overhead per worker
+The `--preload` flag loads the app in the master process before forking workers.
 
 ### Option 2: Gunicorn Config File
 
@@ -41,7 +38,7 @@ For more control, use a gunicorn configuration file.
 **Create `gunicorn_conf.py`:**
 
 ```python
-import fast_litellm  # Applied before workers fork
+import fast_litellm
 
 # Server socket
 bind = "0.0.0.0:4000"
@@ -61,14 +58,14 @@ loglevel = "info"
 
 def on_starting(server):
     """Called before the master process is initialized."""
-    print("Fast LiteLLM acceleration enabled")
+    print("Fast LiteLLM imported")
 
 def post_fork(server, worker):
     """Called after a worker has been forked."""
     # Verify acceleration is active in worker
     import fast_litellm
     if fast_litellm.RUST_ACCELERATION_AVAILABLE:
-        print(f"Worker {worker.pid}: Rust acceleration active")
+        print(f"Worker {worker.pid}: Rust extension loaded")
 ```
 
 **Run with:**
@@ -90,13 +87,6 @@ Fast LiteLLM accelerated proxy server.
 Usage:
     gunicorn proxy_app:app -c gunicorn_conf.py
 """
-import os
-
-# Configure features before import
-os.environ.setdefault("FAST_LITELLM_RUST_RATE_LIMITING", "enabled")
-os.environ.setdefault("FAST_LITELLM_RUST_CONNECTION_POOLING", "enabled")
-
-# Apply acceleration
 import fast_litellm
 
 # Import the proxy app
@@ -154,7 +144,6 @@ services:
     ports:
       - "4000:4000"
     environment:
-      - FAST_LITELLM_RUST_RATE_LIMITING=enabled
       - LITELLM_MASTER_KEY=${LITELLM_MASTER_KEY}
     volumes:
       - ./litellm_config.yaml:/app/litellm_config.yaml
@@ -183,7 +172,6 @@ User=litellm
 Group=litellm
 WorkingDirectory=/opt/litellm
 Environment="PATH=/opt/litellm/venv/bin"
-Environment="FAST_LITELLM_RUST_RATE_LIMITING=enabled"
 ExecStart=/opt/litellm/venv/bin/gunicorn app:app \
     --preload \
     -w 4 \
@@ -231,8 +219,6 @@ spec:
         ports:
         - containerPort: 4000
         env:
-        - name: FAST_LITELLM_RUST_RATE_LIMITING
-          value: "enabled"
         - name: LITELLM_MASTER_KEY
           valueFrom:
             secretKeyRef:
@@ -273,13 +259,9 @@ spec:
 
 ## Feature Configuration
 
-Configure which Rust components are active via environment variables:
+The routing flag controls feature status only.
 
 ```bash
-# Configure feature flags as needed
-export FAST_LITELLM_RUST_RATE_LIMITING=enabled
-export FAST_LITELLM_RUST_CONNECTION_POOLING=enabled
-
 # The routing flag only changes feature status; it does not change LiteLLM's Router.
 export FAST_LITELLM_RUST_ROUTING=disabled
 ```
@@ -360,15 +342,7 @@ workers = min(int(total_memory_gb / 0.5), os.cpu_count() * 2 + 1)
 **Symptom:** `RUST_ACCELERATION_AVAILABLE` is `False`
 
 **Solutions:**
-1. Ensure `fast_litellm` is imported before `litellm`
-2. Use `--preload` flag with gunicorn
-3. Check that the Rust extension is installed: `python -c "import fast_litellm._rust"`
-
-### Import Order Issues
-
-**Symptom:** Patching warnings or missing acceleration
-
-**Solution:** Use the wrapper module approach to guarantee import order.
+Check that the Rust extension is installed: `python -c "import fast_litellm._rust"`
 
 ### Worker Isolation
 

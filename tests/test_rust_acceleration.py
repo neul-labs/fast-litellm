@@ -3,12 +3,14 @@ Test that Fast LiteLLM Rust acceleration is actually being called.
 
 These tests verify that:
 1. Rust extensions load correctly
-2. Acceleration is applied to LiteLLM
+2. LiteLLM APIs are preserved
 3. Rust code paths are actually executed
 """
 
 import os
 import sys
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
@@ -46,17 +48,33 @@ class TestRustAccelerationAvailable:
         assert "status" in result or "rust_available" in result
         print(f"Health check result: {result}")
 
-    def test_acceleration_applied(self):
-        """Verify acceleration has been applied"""
-        # The apply_acceleration function should be called automatically on import
+    def test_no_automatic_patches(self):
+        """Standalone APIs do not install LiteLLM patches."""
         status = fast_litellm.get_patch_status()
 
         assert isinstance(status, dict), "Patch status should return a dict"
+        assert status["applied"] is False
+        assert status["components"] == []
         print(f"Patch status: {status}")
 
 
 class TestRustFunctions:
     """Test individual Rust functions"""
+
+    def test_standalone_apis_have_no_patch_flags(self):
+        removed = {
+            "rust_rate_limiting",
+            "rust_connection_pool",
+            "rust_connection_pooling",
+            "batch_token_counting",
+        }
+        status = fast_litellm.get_feature_status()
+        assert {"rust_routing", "rust_token_counting"} <= status.keys()
+        assert removed.isdisjoint(status)
+        assert all(not fast_litellm.is_enabled(name) for name in removed)
+        assert callable(fast_litellm.check_rate_limit)
+        assert callable(fast_litellm.get_connection)
+        assert callable(fast_litellm.SimpleTokenCounter.count_tokens_batch)
 
     def test_feature_flags_enabled(self):
         """Test Rust feature flag checking"""
@@ -110,6 +128,57 @@ class TestRustWithLiteLLM:
         assert info is not None
         assert "max_tokens" in info or "max_input_tokens" in info
         print(f"✓ Model info works: {list(info.keys())[:5]}")
+
+
+def test_public_apply_does_not_install_patches():
+    from fast_litellm import enhanced_monkeypatch as patches
+
+    assert fast_litellm.apply_acceleration() is False
+    assert patches.get_patch_status()["patched_functions"] == {}
+    status = fast_litellm.get_patch_status()
+    if fast_litellm.RUST_ACCELERATION_AVAILABLE:
+        assert status["applied"] is False
+        assert status["components"] == []
+    else:
+        assert status["total_patches"] == 0
+
+
+@pytest.mark.skipif(not HAS_LITELLM, reason="litellm not installed")
+def test_public_apply_preserves_litellm_apis():
+    import litellm
+    import litellm.router
+
+    router = litellm.router.Router
+    counter = litellm.token_counter
+    assert fast_litellm.apply_acceleration() is False
+    assert litellm.Router is litellm.router.Router is router
+    assert litellm.token_counter is counter
+
+
+@pytest.mark.parametrize("available", [True, False])
+def test_standalone_apis_are_not_patched(monkeypatch, available):
+    from fast_litellm import enhanced_monkeypatch as patches
+
+    rust = SimpleNamespace(
+        AdvancedRouter=object(),
+        SimpleRateLimiter=object(),
+        SimpleConnectionPool=object(),
+        SimpleTokenCounter=Mock(),
+    )
+    module = SimpleNamespace(
+        RUST_ACCELERATION_AVAILABLE=available, fast_litellm=rust, _rust=rust
+    )
+    patch_class = Mock(return_value=True)
+    patch_function = Mock(return_value=True)
+    monkeypatch.setattr(patches, "enhanced_patch_class", patch_class)
+    monkeypatch.setattr(patches, "enhanced_patch_function", patch_function)
+
+    result = patches.enhanced_apply_acceleration(module)
+
+    patch_class.assert_not_called()
+    patch_function.assert_not_called()
+    rust.SimpleTokenCounter.assert_not_called()
+    assert result is False
 
 
 if __name__ == "__main__":

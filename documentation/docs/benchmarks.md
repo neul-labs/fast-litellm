@@ -192,10 +192,6 @@ for rec in recommendations:
 ```bash
 # Disable features where Python is faster
 export FAST_LITELLM_RUST_ROUTING=false
-
-# Keep features where Rust excels
-export FAST_LITELLM_RUST_CONNECTION_POOLING=true
-export FAST_LITELLM_RUST_RATE_LIMITING=true
 ```
 
 ## Historical Benchmarks

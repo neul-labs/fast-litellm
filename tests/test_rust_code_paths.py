@@ -154,8 +154,6 @@ class TestFeatureFlags:
         features = [
             "rust_routing",
             "rust_token_counting",
-            "rust_rate_limiting",
-            "rust_connection_pool",
         ]
 
         for feature in features:

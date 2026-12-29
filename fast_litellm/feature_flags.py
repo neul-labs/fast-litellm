@@ -114,27 +114,6 @@ class FeatureFlagManager:
                 error_threshold=5,
                 performance_threshold_ms=100.0,
             ),
-            "rust_rate_limiting": FeatureConfig(
-                name="rust_rate_limiting",
-                state=FeatureState.ENABLED,
-                rollout_percentage=90.0,
-                fallback_on_error=True,
-                error_threshold=3,
-            ),
-            "rust_connection_pooling": FeatureConfig(
-                name="rust_connection_pooling",
-                state=FeatureState.GRADUAL_ROLLOUT,
-                rollout_percentage=50.0,
-                fallback_on_error=True,
-                error_threshold=5,
-            ),
-            "batch_token_counting": FeatureConfig(
-                name="batch_token_counting",
-                state=FeatureState.CANARY,
-                rollout_percentage=10.0,
-                fallback_on_error=True,
-                dependencies={"rust_token_counting"},
-            ),
             "async_routing": FeatureConfig(
                 name="async_routing",
                 state=FeatureState.SHADOW,

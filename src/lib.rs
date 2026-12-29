@@ -325,8 +325,8 @@ fn rust_acceleration_available() -> bool {
 /// Apply acceleration patches to LiteLLM
 #[pyfunction]
 fn apply_acceleration() -> bool {
-    // In a real implementation, this would apply monkeypatches
-    true
+    // All Rust APIs are standalone. No LiteLLM patches were applied.
+    false
 }
 
 /// Remove acceleration patches
@@ -450,17 +450,9 @@ fn export_performance_data(component: Option<String>, format: Option<String>) ->
 #[pyfunction]
 fn get_patch_status(py: Python) -> PyResult<Py<PyAny>> {
     let dict = PyDict::new(py);
-    dict.set_item("applied", true)?;
+    dict.set_item("applied", false)?;
 
-    let components = PyList::new(
-        py,
-        [
-            "routing",
-            "token_counting",
-            "rate_limiting",
-            "connection_pooling",
-        ],
-    )?;
+    let components = PyList::empty(py);
     dict.set_item("components", components)?;
 
     Ok(dict.into())

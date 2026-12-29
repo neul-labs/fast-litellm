@@ -4,33 +4,23 @@ Complete API documentation for Fast LiteLLM acceleration. Maintained by Dipankar
 
 ## Quick Start
 
-```python
-import fast_litellm  # Automatically accelerates LiteLLM on import
-import litellm
-
-# Check if Rust acceleration is available
-if fast_litellm.RUST_ACCELERATION_AVAILABLE:
-    print("Rust acceleration is active")
-
-# All LiteLLM operations now use Rust acceleration where beneficial
-response = litellm.completion(
-    model="gpt-3.5-turbo",
-    messages=[{"role": "user", "content": "Hello!"}]
-)
-```
+LiteLLM does not call these standalone APIs automatically. Call
+`fast_litellm.check_rate_limit` before a request and
+`fast_litellm.get_connection` when you need a connection ID.
+Use `SimpleTokenCounter.count_tokens_batch` directly to count a batch of texts.
 
 ## Core Functions
 
 ### `apply_acceleration()`
 
-Apply Rust acceleration with enhanced features. Called automatically on import.
+Compatibility entry point. It does not install patches in LiteLLM.
 
 ```python
 import fast_litellm
 fast_litellm.apply_acceleration()
 ```
 
-**Returns**: `bool` - True if acceleration was applied successfully
+Returns `False` because no patches are applied.
 
 ### `remove_acceleration()`
 
@@ -63,7 +53,7 @@ enabled = fast_litellm.is_enabled("rust_routing", "request_123")
 ```
 
 **Parameters**:
-- `feature_name` (str): Name of the feature (`rust_routing`, `rust_token_counting`, `rust_rate_limiting`, `rust_connection_pooling`)
+- `feature_name` (str): Name of the feature (`rust_routing`, `rust_token_counting`)
 - `request_id` (str, optional): Request ID for consistent rollout
 
 **Returns**: `bool` - True if feature is enabled
@@ -233,7 +223,7 @@ Connection pool with health tracking and lifecycle management.
 ```python
 from fast_litellm import _rust
 
-pool = _rust.SimpleConnectionPool(pool_name="default")
+pool = _rust.SimpleConnectionPool()
 
 # Get a connection
 conn_id = pool.get_connection("https://api.openai.com")

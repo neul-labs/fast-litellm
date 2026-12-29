@@ -4,21 +4,19 @@ Fast LiteLLM
 
 High-performance Rust acceleration for LiteLLM.
 
-This package provides drop-in acceleration for performance-critical LiteLLM
-operations using Rust and PyO3.
+Call check_rate_limit and get_connection directly for rate limiting and
+connection pooling. Importing fast_litellm does not install those APIs or
+batch token counting in LiteLLM.
 
 Performance (vs production-grade Python with thread-safety):
 - 3.2x faster connection pooling (DashMap lock-free)
 - 1.6x faster rate limiting (atomic operations)
 - 1.5-1.7x faster large text tokenization (tiktoken-rs)
 - 42x more memory efficient for high-cardinality rate limiting
-- Zero configuration - just import before litellm
 - Production-safe with automatic fallback
 
 Example:
-    >>> import fast_litellm  # Enables acceleration
-    >>> import litellm
-    >>> # All LiteLLM operations now use Rust acceleration
+    >>> from fast_litellm import check_rate_limit, get_connection
 """
 
 from importlib.metadata import PackageNotFoundError, version

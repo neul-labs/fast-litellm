@@ -154,7 +154,7 @@ def test_invalid_config_entry_is_logged_and_skipped(
         tmp_path,
         {
             "rust_routing": entry,
-            "rust_rate_limiting": {"state": "disabled"},
+            "performance_monitoring": {"state": "disabled"},
         },
     )
     monkeypatch.setenv("FAST_LITELLM_FEATURE_CONFIG", str(path))
@@ -166,7 +166,7 @@ def test_invalid_config_entry_is_logged_and_skipped(
         default.rollout_percentage,
     )
     # A bad entry does not stop the valid ones from applying.
-    assert manager._features["rust_rate_limiting"].state == FeatureState.DISABLED
+    assert manager._features["performance_monitoring"].state == FeatureState.DISABLED
     assert "Skipping feature 'rust_routing'" in caplog.text
 
 
@@ -230,3 +230,20 @@ def test_enabled_feature_requires_its_dependency():
     assert not manager.is_enabled("child")
     base.state = FeatureState.ENABLED
     assert manager.is_enabled("child")
+
+
+@pytest.mark.parametrize("prefix", ["FAST_LITELLM_", "LITELLM_RUST_"])
+def test_standalone_features_are_not_patch_flags(monkeypatch, tmp_path, prefix):
+    removed = {"rust_rate_limiting", "rust_connection_pooling", "batch_token_counting"}
+    for name in removed:
+        monkeypatch.setenv(prefix + name.upper(), "enabled")
+    entries = {name: {"state": "enabled"} for name in removed}
+    entries["performance_monitoring"] = {"state": "disabled"}
+    path = _write_config(tmp_path, entries)
+    monkeypatch.setenv("FAST_LITELLM_FEATURE_CONFIG", str(path))
+
+    manager = FeatureFlagManager()
+    assert all(not manager.is_enabled(name) for name in removed)
+    features = manager.get_status()["features"]
+    assert removed.isdisjoint(features)
+    assert features["performance_monitoring"]["state"] == FeatureState.DISABLED.value

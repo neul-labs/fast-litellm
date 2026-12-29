@@ -12,7 +12,7 @@ from fast_litellm.enhanced_monkeypatch import (
     temporary_disable_feature,
 )
 
-FEATURE = "rust_rate_limiting"
+FEATURE = "rust_routing"
 
 
 @pytest.fixture
@@ -20,6 +20,7 @@ def manager(monkeypatch):
     for key in os.environ.copy():
         if key.startswith(("FAST_LITELLM_", "LITELLM_RUST_")):
             monkeypatch.delenv(key)
+    monkeypatch.setenv("FAST_LITELLM_RUST_ROUTING", "enabled")
     manager = feature_flags.FeatureFlagManager()
     monkeypatch.setattr(feature_flags, "_feature_manager", manager)
     return manager
@@ -60,6 +61,7 @@ async def test_existing_wrapper_stops_calling_rust_after_errors(manager, wrap):
         attempts += 1
         raise ValueError("Rust failed")
 
+    manager._features[FEATURE].error_threshold = 3
     wrapper = create(failing_rust)
     for _ in range(5):
         assert await call(wrapper) == "python"
@@ -70,12 +72,12 @@ async def test_existing_wrapper_stops_calling_rust_after_errors(manager, wrap):
 @pytest.mark.asyncio
 async def test_disabled_wrapper_recovers_after_env_override(manager, wrap, monkeypatch):
     create, call = wrap
-    monkeypatch.setenv("FAST_LITELLM_RUST_RATE_LIMITING", "false")
+    monkeypatch.setenv("FAST_LITELLM_RUST_ROUTING", "false")
     manager._load_env_overrides()
     wrapper = create(lambda: "rust")
     assert await call(wrapper) == "python"
 
-    monkeypatch.setenv("FAST_LITELLM_RUST_RATE_LIMITING", "true")
+    monkeypatch.setenv("FAST_LITELLM_RUST_ROUTING", "true")
     manager._load_env_overrides()
     assert await call(wrapper) == "rust"
 
@@ -131,23 +133,23 @@ async def test_existing_wrapper_switches_to_conditional_rollout(
 ):
     create, call = wrap
     wrapper = create(lambda: "rust")
-    monkeypatch.setenv("FAST_LITELLM_RUST_RATE_LIMITING", "rollout:0")
+    monkeypatch.setenv("FAST_LITELLM_RUST_ROUTING", "rollout:0")
     manager._load_env_overrides()
     assert await call(wrapper) == "python"
-    monkeypatch.setenv("FAST_LITELLM_RUST_RATE_LIMITING", "rollout:100")
+    monkeypatch.setenv("FAST_LITELLM_RUST_ROUTING", "rollout:100")
     manager._load_env_overrides()
     assert await call(wrapper) == "rust"
 
 
 def test_generation_only_changes_when_state_changes(manager, monkeypatch):
     before = manager.generation
-    monkeypatch.setenv("FAST_LITELLM_RUST_RATE_LIMITING", "true")
+    monkeypatch.setenv("FAST_LITELLM_RUST_ROUTING", "true")
     manager._load_env_overrides()
     assert manager.generation == before
     manager.record_error(FEATURE, ValueError("first error"))
     assert manager.generation == before
     manager.reset_errors(FEATURE)
     assert manager.generation == before
-    monkeypatch.setenv("FAST_LITELLM_RUST_RATE_LIMITING", "false")
+    monkeypatch.setenv("FAST_LITELLM_RUST_ROUTING", "false")
     manager._load_env_overrides()
     assert manager.generation == before + 1

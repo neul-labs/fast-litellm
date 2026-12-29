@@ -5,7 +5,7 @@ import pytest
 from fast_litellm.enhanced_monkeypatch import temporary_disable_feature
 from fast_litellm.feature_flags import FeatureState, _feature_manager, is_enabled
 
-FEATURE = "rust_rate_limiting"
+FEATURE = "performance_monitoring"
 
 
 @pytest.fixture

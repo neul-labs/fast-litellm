@@ -454,17 +454,14 @@ run_profile() {
     
     # Enable all profiling-related features
     export LITELLM_RUST_PERFORMANCE_MONITORING=enabled
-    export LITELLM_RUST_BATCH_TOKEN_COUNTING=canary:100
     
     run_accelerated || {
         local exit_code=$?
         unset LITELLM_RUST_PERFORMANCE_MONITORING
-        unset LITELLM_RUST_BATCH_TOKEN_COUNTING
         return $exit_code
     }
     
     unset LITELLM_RUST_PERFORMANCE_MONITORING
-    unset LITELLM_RUST_BATCH_TOKEN_COUNTING
     
     # Run additional performance analysis
     echo ""
