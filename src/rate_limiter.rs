@@ -184,12 +184,19 @@ impl WindowCounts {
         // The guard pins the window and previous count. Only the current
         // count can change between CAS retries, with no other data to publish.
         let capacity = limit - self.previous;
-        self.current
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |count| {
-                (count < capacity).then(|| count + 1)
-            })
-            .ok()
-            .map(|_| self.window)
+        let mut count = self.current.load(Ordering::Relaxed);
+        while count < capacity {
+            match self.current.compare_exchange_weak(
+                count,
+                count + 1,
+                Ordering::Relaxed,
+                Ordering::Relaxed,
+            ) {
+                Ok(_) => return Some(self.window),
+                Err(actual) => count = actual,
+            }
+        }
+        None
     }
 }
 
