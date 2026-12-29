@@ -1,4 +1,5 @@
 use dashmap::DashMap;
+use std::borrow::Cow;
 /// Performance monitoring and metrics collection
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -345,7 +346,7 @@ impl PerformanceMonitor {
                     if let serde_json::Value::Object(obj) = data {
                         csv.push_str(&format!(
                             "{},{},{},{},{}\n",
-                            comp,
+                            csv_field(&comp),
                             obj.get("total_calls").and_then(|v| v.as_u64()).unwrap_or(0),
                             obj.get("average_duration_ms")
                                 .and_then(|v| v.as_f64())
@@ -361,6 +362,14 @@ impl PerformanceMonitor {
             }
             _ => serde_json::to_string_pretty(&stats).unwrap_or_default(),
         }
+    }
+}
+
+fn csv_field(value: &str) -> Cow<'_, str> {
+    if value.contains([',', '"', '\r', '\n']) {
+        Cow::Owned(format!("\"{}\"", value.replace('"', "\"\"")))
+    } else {
+        Cow::Borrowed(value)
     }
 }
 
