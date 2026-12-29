@@ -815,6 +815,28 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "manual timing: run in release mode with --ignored --nocapture"]
+    fn time_sliding_window_try_increment() {
+        const CALLS: u64 = 1_000_000;
+        let mut samples = [0; 11];
+        for elapsed in &mut samples {
+            let counter = SlidingWindowCounter::new(60_000, CALLS + 1);
+            assert!(counter.try_increment().is_some()); // Warm up the window.
+            let start = std::time::Instant::now();
+            for _ in 0..CALLS {
+                assert!(std::hint::black_box(counter.try_increment()).is_some());
+            }
+            *elapsed = start.elapsed().as_nanos();
+        }
+        samples.sort_unstable();
+        println!(
+            "Median over {} runs of {CALLS} calls: {:.1} ns/call",
+            samples.len(),
+            samples[samples.len() / 2] as f64 / CALLS as f64
+        );
+    }
+
+    #[test]
     fn sliding_window_handles_epoch_zero_without_underflow() {
         let counter = SlidingWindowCounter::new(60_000, 1);
         assert_eq!(counter.try_increment_at(0), Some(0));
