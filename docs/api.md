@@ -200,7 +200,10 @@ limits = counter.get_model_limits("gpt-4")
 
 ### SimpleRateLimiter
 
-Rate limiting with token bucket and sliding window algorithms.
+Each named key has its own token bucket and sliding window counters. It uses
+the limits you set on the instance, just like the default key. At 60 requests
+per minute, each key starts with a burst of 6. Removing a key clears its
+counters. Its next request starts a fresh bucket with the same instance limits.
 
 ```python
 from fast_litellm import _rust
@@ -224,6 +227,12 @@ remaining = limiter.get_remaining("user_123")
 
 # Get statistics
 stats = limiter.get_stats()
+
+# Remove a specific key
+removed = limiter.remove_key("user_123")
+
+# Evict keys idle longer than max_idle_ms (default: 3600000 ms / 1 hour)
+evicted_count = limiter.cleanup_idle(max_idle_ms=3_600_000)
 ```
 
 ### SimpleConnectionPool
@@ -288,6 +297,8 @@ import fast_litellm
 # Rate limiting
 result = fast_litellm.check_rate_limit("user_key")
 stats = fast_litellm.get_rate_limit_stats()
+removed = fast_litellm.remove_rate_limit_key("user_key")
+evicted = fast_litellm.cleanup_idle_rate_limits(max_idle_ms=3_600_000)
 
 # Connection pool
 conn_id = fast_litellm.get_connection("https://api.openai.com")

@@ -262,11 +262,17 @@ impl SlidingWindowCounter {
     }
 }
 
+const DEFAULT_MAX_IDLE_MS: u64 = 3_600_000;
+const AUTO_CLEANUP_INTERVAL: u64 = 1024;
+
 pub struct RateLimiter {
     token_buckets: DashMap<String, TokenBucket>,
     minute_counters: DashMap<String, SlidingWindowCounter>,
     hour_counters: DashMap<String, SlidingWindowCounter>,
     configs: DashMap<String, RateLimitConfig>,
+    last_seen: DashMap<String, AtomicU64>,
+    check_count: AtomicU64,
+    default_config: RateLimitConfig,
 }
 
 impl Default for RateLimiter {
@@ -277,15 +283,30 @@ impl Default for RateLimiter {
 
 impl RateLimiter {
     pub fn new() -> Self {
+        Self::with_default_config(RateLimitConfig::default())
+    }
+
+    pub fn with_default_config(default_config: RateLimitConfig) -> Self {
         Self {
             token_buckets: DashMap::new(),
             minute_counters: DashMap::new(),
             hour_counters: DashMap::new(),
             configs: DashMap::new(),
+            last_seen: DashMap::new(),
+            check_count: AtomicU64::new(0),
+            default_config,
         }
     }
 
     pub fn set_config(&self, key: &str, config: RateLimitConfig) {
+        // Lock configs first. Checks hold a read guard for the entire request,
+        // so replacing or removing a key cannot split a check across two buckets.
+        let entry = self.configs.entry(key.to_owned());
+        self.reset_counters_at(key, &config, current_time_ms());
+        entry.insert(config);
+    }
+
+    fn reset_counters_at(&self, key: &str, config: &RateLimitConfig, now: u64) {
         // Create token bucket for burst control
         let bucket = TokenBucket::new(config.burst_size, config.requests_per_second);
         self.token_buckets.insert(key.to_string(), bucket);
@@ -296,7 +317,7 @@ impl RateLimiter {
 
         self.minute_counters.insert(key.to_string(), minute_counter);
         self.hour_counters.insert(key.to_string(), hour_counter);
-        self.configs.insert(key.to_string(), config);
+        self.last_seen.insert(key.to_string(), AtomicU64::new(now));
     }
 
     pub fn check_rate_limit(&self, key: &str) -> RateLimitResult {
@@ -304,9 +325,29 @@ impl RateLimiter {
     }
 
     fn check_rate_limit_at(&self, key: &str, now: u64) -> RateLimitResult {
-        // Ensure config exists
-        if !self.configs.contains_key(key) {
-            self.set_config(key, RateLimitConfig::default());
+        let count = self
+            .check_count
+            .fetch_add(1, Ordering::Relaxed)
+            .wrapping_add(1);
+        if count % AUTO_CLEANUP_INTERVAL == 0 {
+            self.cleanup_idle_at(DEFAULT_MAX_IDLE_MS, now);
+        }
+
+        // Keep the guard through the checks and any refunds. On a miss only
+        // the first caller creates counters, even if several saw the miss.
+        let _config = match self.configs.get(key) {
+            Some(config) => config,
+            None => self
+                .configs
+                .entry(key.to_owned())
+                .or_insert_with(|| {
+                    self.reset_counters_at(key, &self.default_config, now);
+                    self.default_config.clone()
+                })
+                .downgrade(),
+        };
+        if let Some(last_seen) = self.last_seen.get(key) {
+            last_seen.fetch_max(now, Ordering::Relaxed);
         }
 
         // Check token bucket (for burst and per-second limits)
@@ -430,6 +471,54 @@ impl RateLimiter {
 
         stats
     }
+
+    pub fn remove_key(&self, key: &str) -> bool {
+        self.remove_if_idle_at(key, 0, 0)
+    }
+
+    fn remove_if_idle_at(&self, key: &str, max_idle_ms: u64, now: u64) -> bool {
+        // remove_if holds the write lock while we recheck the timestamp and
+        // clear the counters. It removes the config last, before unlocking.
+        self.configs
+            .remove_if(key, |_, _| {
+                if max_idle_ms > 0 {
+                    let Some(ts) = self.last_seen.get(key) else {
+                        return false;
+                    };
+                    if now.saturating_sub(ts.load(Ordering::Relaxed)) <= max_idle_ms {
+                        return false;
+                    }
+                }
+                self.token_buckets.remove(key);
+                self.minute_counters.remove(key);
+                self.hour_counters.remove(key);
+                self.last_seen.remove(key);
+                true
+            })
+            .is_some()
+    }
+
+    pub fn cleanup_idle(&self, max_idle_ms: u64) -> usize {
+        self.cleanup_idle_at(max_idle_ms, current_time_ms())
+    }
+
+    fn cleanup_idle_at(&self, max_idle_ms: u64, now: u64) -> usize {
+        // Collect candidate keys first so we never mutate DashMaps while holding iter shard locks.
+        let stale_keys: Vec<String> = self
+            .last_seen
+            .iter()
+            .filter(|entry| {
+                let ts = entry.value().load(Ordering::Relaxed);
+                max_idle_ms == 0 || now.saturating_sub(ts) > max_idle_ms
+            })
+            .map(|entry| entry.key().clone())
+            .collect();
+
+        stale_keys
+            .iter()
+            .filter(|key| self.remove_if_idle_at(key, max_idle_ms, now))
+            .count()
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -459,6 +548,14 @@ pub fn get_remaining_requests(key: &str) -> u64 {
 
 pub fn get_rate_limit_stats() -> HashMap<String, serde_json::Value> {
     RATE_LIMITER.get_stats()
+}
+
+pub fn remove_rate_limit_key(key: &str) -> bool {
+    RATE_LIMITER.remove_key(key)
+}
+
+pub fn cleanup_idle_rate_limits(max_idle_ms: u64) -> usize {
+    RATE_LIMITER.cleanup_idle(max_idle_ms)
 }
 
 #[cfg(test)]
@@ -724,5 +821,115 @@ mod tests {
         assert_eq!(counter.try_increment_at(0), None);
         assert_eq!(counter.retry_after_ms_at(0), 60_000);
         assert_eq!(counter.retry_after_ms_at(59_999), 1);
+    }
+
+    #[test]
+    fn cleanup_idle_evicts_stale_keys_and_keeps_active_keys() {
+        let limiter = RateLimiter::new();
+        assert!(limiter.check_rate_limit_at("stale", 1_000).allowed);
+        assert!(limiter.check_rate_limit_at("boundary", 4_000).allowed);
+        assert!(limiter.check_rate_limit_at("active", 5_000).allowed);
+
+        // At t = 5_000 with max_idle_ms = 1_000:
+        // - "stale" idle = 4_000 > 1_000 -> evicted
+        // - "boundary" idle = 1_000 (not > 1_000) -> kept
+        // - "active" idle = 0 -> kept
+        assert_eq!(limiter.cleanup_idle_at(1_000, 5_000), 1);
+
+        assert!(!limiter.configs.contains_key("stale"));
+        assert!(!limiter.token_buckets.contains_key("stale"));
+        assert!(!limiter.minute_counters.contains_key("stale"));
+        assert!(!limiter.hour_counters.contains_key("stale"));
+        assert!(!limiter.last_seen.contains_key("stale"));
+
+        assert!(limiter.configs.contains_key("boundary"));
+        assert!(limiter.configs.contains_key("active"));
+    }
+
+    #[test]
+    fn cleanup_skips_a_key_refreshed_after_the_idle_scan() {
+        let limiter = RateLimiter::new();
+        assert!(limiter.check_rate_limit_at("key", 1_000).allowed);
+        // The scan at 5_000 picked this key, then a request refreshed it.
+        let refreshed = limiter.check_rate_limit_at("key", 5_001);
+        assert!(refreshed.allowed);
+        assert!(!limiter.remove_if_idle_at("key", 1_000, 5_000));
+        let remaining = limiter.get_remaining_requests_at("key", 5_001);
+        assert_eq!(remaining, refreshed.remaining_requests);
+    }
+
+    #[test]
+    fn concurrent_cleanup_never_bypasses_a_zero_capacity_bucket() {
+        let limiter = RateLimiter::with_default_config(RateLimitConfig {
+            requests_per_second: 0,
+            burst_size: 0,
+            ..RateLimitConfig::default()
+        });
+        // Both the old and the recreated bucket must reject every request.
+        // A check that skips the bucket during removal would incorrectly pass.
+        assert!(!limiter.check_rate_limit_at("key", 1_000).allowed);
+        let start = std::sync::Barrier::new(2);
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                start.wait();
+                for _ in 0..512 {
+                    limiter.cleanup_idle_at(0, 1_000);
+                }
+            });
+            start.wait();
+            for _ in 0..512 {
+                assert!(!limiter.check_rate_limit_at("key", 1_000).allowed);
+            }
+        });
+        assert!(!limiter.check_rate_limit_at("key", 1_000).allowed);
+    }
+
+    #[test]
+    fn remove_key_clears_all_state_and_returns_presence() {
+        let limiter = RateLimiter::new();
+        assert!(limiter.check_rate_limit_at("user-1", 1_000).allowed);
+        assert!(limiter.check_rate_limit_at("user-2", 1_000).allowed);
+
+        assert!(limiter.remove_key("user-1"));
+        assert!(!limiter.remove_key("user-1"));
+
+        let stats = limiter.get_stats();
+        assert!(!stats.contains_key("user-1"));
+        assert!(stats.contains_key("user-2"));
+        assert!(!limiter.last_seen.contains_key("user-1"));
+    }
+
+    #[test]
+    fn opportunistic_cleanup_evicts_idle_keys_every_interval() {
+        let limiter = RateLimiter::with_default_config(RateLimitConfig {
+            requests_per_second: 10_000,
+            requests_per_minute: 10_000,
+            requests_per_hour: 10_000,
+            burst_size: 10_000,
+        });
+        assert!(limiter.check_rate_limit_at("stale", 1_000).allowed);
+
+        let later = 1_000 + DEFAULT_MAX_IDLE_MS + 1;
+        // "stale" was check #1; checks #2..#1023 should not trigger cleanup yet.
+        for _ in 0..(AUTO_CLEANUP_INTERVAL - 2) {
+            assert!(limiter.check_rate_limit_at("active", later).allowed);
+        }
+        assert!(limiter.configs.contains_key("stale"));
+
+        // Check #1024 triggers opportunistic cleanup.
+        assert!(limiter.check_rate_limit_at("active", later).allowed);
+        assert!(!limiter.configs.contains_key("stale"));
+        assert!(limiter.configs.contains_key("active"));
+    }
+
+    #[test]
+    fn cleanup_idle_zero_threshold_evicts_same_timestamp_keys() {
+        let limiter = RateLimiter::new();
+        assert!(limiter.check_rate_limit_at("k1", 10_000).allowed);
+        assert!(limiter.check_rate_limit_at("k2", 10_000).allowed);
+
+        assert_eq!(limiter.cleanup_idle_at(0, 10_000), 2);
+        assert!(limiter.get_stats().is_empty());
+        assert!(limiter.last_seen.is_empty());
     }
 }
