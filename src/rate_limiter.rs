@@ -2,6 +2,7 @@ use dashmap::DashMap;
 /// Rate limiting functionality
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::RwLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 #[derive(Debug, Clone)]
@@ -171,9 +172,30 @@ fn current_time_ms() -> u64 {
         .as_millis() as u64
 }
 
+#[derive(Debug, Default)]
+struct WindowCounts {
+    window: u64,
+    previous: u64,
+    current: AtomicU64,
+}
+
+impl WindowCounts {
+    fn try_increment(&self, limit: u64) -> Option<u64> {
+        // The guard pins the window and previous count. Only the current
+        // count can change between CAS retries, with no other data to publish.
+        let capacity = limit - self.previous;
+        self.current
+            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |count| {
+                (count < capacity).then(|| count + 1)
+            })
+            .ok()
+            .map(|_| self.window)
+    }
+}
+
 #[derive(Debug)]
 pub struct SlidingWindowCounter {
-    windows: DashMap<u64, AtomicU64>, // timestamp_window -> count
+    counts: RwLock<WindowCounts>,
     window_size_ms: u64,
     limit: u64,
 }
@@ -181,7 +203,7 @@ pub struct SlidingWindowCounter {
 impl SlidingWindowCounter {
     pub fn new(window_size_ms: u64, limit: u64) -> Self {
         Self {
-            windows: DashMap::new(),
+            counts: RwLock::default(),
             window_size_ms,
             limit,
         }
@@ -194,55 +216,38 @@ impl SlidingWindowCounter {
     }
 
     fn try_increment_at(&self, now: u64) -> Option<u64> {
-        self.cleanup_old_windows(now);
-
-        let current_window = now / self.window_size_ms;
-        let current_count = self.get_current_count(current_window);
-
-        if current_count < self.limit {
-            let window_counter = self
-                .windows
-                .entry(current_window)
-                .or_insert_with(|| AtomicU64::new(0));
-            window_counter.fetch_add(1, Ordering::Relaxed);
-            Some(current_window)
-        } else {
-            None
+        let window = now / self.window_size_ms;
+        {
+            let counts = self.counts.read().unwrap();
+            // A delayed caller must not reopen an older window.
+            if window <= counts.window {
+                return counts.try_increment(self.limit);
+            }
         }
+
+        let mut counts = self.counts.write().unwrap();
+        // Another caller may have advanced the window while we waited.
+        if window > counts.window {
+            counts.previous = if window - counts.window == 1 {
+                *counts.current.get_mut()
+            } else {
+                0
+            };
+            *counts.current.get_mut() = 0;
+            counts.window = window;
+        }
+        counts.try_increment(self.limit)
     }
 
     /// Undo a `try_increment` that counted a request in `window`.
     fn undo_increment(&self, window: u64) {
-        if let Some(mut count) = self.windows.get_mut(&window) {
-            let count = count.get_mut();
-            *count = count.saturating_sub(1);
-        }
-    }
-
-    fn get_current_count(&self, current_window: u64) -> u64 {
-        let mut total = 0;
-
-        // Count requests in current and previous windows for smooth sliding
-        for i in 0..=1 {
-            if let Some(window_key) = current_window.checked_sub(i) {
-                if let Some(window) = self.windows.get(&window_key) {
-                    total += window.load(Ordering::Relaxed);
-                }
-            }
-        }
-
-        total
-    }
-
-    fn cleanup_old_windows(&self, now: u64) {
-        let current_window = now / self.window_size_ms;
-        // Keep current and previous window, clean up everything older
-        let cutoff_window = current_window.saturating_sub(1);
-
-        // Only clean if we have accumulated many windows (prevent excessive cleanup)
-        if self.windows.len() > self.limit as usize * 2 {
-            self.windows.retain(|&window, _| window > cutoff_window);
-        }
+        let mut counts = self.counts.write().unwrap();
+        let count = match counts.window.checked_sub(window) {
+            Some(0) => counts.current.get_mut(),
+            Some(1) => &mut counts.previous,
+            _ => return,
+        };
+        *count = count.saturating_sub(1);
     }
 
     pub fn get_remaining(&self) -> u64 {
@@ -250,10 +255,15 @@ impl SlidingWindowCounter {
     }
 
     fn get_remaining_at(&self, now: u64) -> u64 {
-        let current_window = now / self.window_size_ms;
-        let current_count = self.get_current_count(current_window);
-
-        self.limit.saturating_sub(current_count)
+        let window = now / self.window_size_ms;
+        let counts = self.counts.read().unwrap();
+        let current = counts.current.load(Ordering::Relaxed);
+        let used = match window.saturating_sub(counts.window) {
+            0 => current + counts.previous,
+            1 => current,
+            _ => 0,
+        };
+        self.limit.saturating_sub(used)
     }
 
     /// Milliseconds remaining until the current window ends at `now`.
@@ -812,6 +822,55 @@ mod tests {
         assert!(r2.retry_after_ms.unwrap() < r1.retry_after_ms.unwrap());
 
         assert!(limiter.check_rate_limit_at("key", 10_800_000).allowed);
+    }
+
+    #[test]
+    fn sliding_window_enforces_limit_under_contention() {
+        const THREADS: usize = 16;
+        // Keep every call in the same window, regardless of the wall clock.
+        let counter = SlidingWindowCounter::new(u64::MAX, 500);
+        let start = std::sync::Barrier::new(THREADS);
+        let allowed = std::thread::scope(|scope| {
+            let workers: Vec<_> = (0..THREADS)
+                .map(|_| {
+                    scope.spawn(|| {
+                        start.wait();
+                        (0..1_000)
+                            .filter(|_| counter.try_increment().is_some())
+                            .count()
+                    })
+                })
+                .collect();
+            workers
+                .into_iter()
+                .map(|w| w.join().unwrap())
+                .sum::<usize>()
+        });
+        assert_eq!(allowed, 500);
+        assert_eq!(counter.get_remaining(), 0);
+    }
+
+    #[test]
+    fn sliding_window_shares_the_limit_across_rollover_and_refunds() {
+        let counter = SlidingWindowCounter::new(1_000, 2);
+        let first = counter.try_increment_at(999).unwrap();
+        assert_eq!(counter.try_increment_at(1_000), Some(1));
+
+        // A caller sampled the time before rollover but only now gets to run.
+        assert_eq!(counter.try_increment_at(999), None);
+        assert_eq!(counter.get_remaining_at(1_000), 0);
+
+        counter.undo_increment(first);
+        assert_eq!(counter.get_remaining_at(1_000), 1);
+        // A delayed request that fits gets a receipt for the active window.
+        assert_eq!(counter.try_increment_at(999), Some(1));
+        assert_eq!(counter.try_increment_at(1_000), None);
+        assert_eq!(counter.get_remaining_at(2_000), 0);
+        assert_eq!(counter.get_remaining_at(3_000), 2);
+
+        assert_eq!(counter.try_increment_at(3_000), Some(3));
+        counter.undo_increment(1); // A late refund for an expired window.
+        assert_eq!(counter.get_remaining_at(3_000), 1);
     }
 
     #[test]
