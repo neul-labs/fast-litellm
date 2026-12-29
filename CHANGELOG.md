@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - Added idle key eviction (`remove_key`, `cleanup_idle`, and opportunistic cleanup every 1,024 checks with a 1-hour idle threshold) to `RateLimiter` and `SimpleRateLimiter`, plus `remove_rate_limit_key` and `cleanup_idle_rate_limits` standalone functions ([#113](https://github.com/neul-labs/fast-litellm/issues/113))
 
+### Changed
+- Named keys in `SimpleRateLimiter` now use the instance's limits on first use and after eviction. For example, at 60 requests per minute each key starts with a burst of 6 instead of 20.
+
 ### Security
 - Upgraded PyO3 from 0.24 to 0.30 to fix RUSTSEC-2026-0176 (out-of-bounds read in `PyList`/`PyTuple` iterator `nth`/`nth_back`) and RUSTSEC-2026-0177 (missing `Sync` bound on `PyCFunction::new_closure`)
 

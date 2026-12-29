@@ -200,7 +200,10 @@ limits = counter.get_model_limits("gpt-4")
 
 ### SimpleRateLimiter
 
-Rate limiting with token bucket and sliding window algorithms.
+Each named key has its own token bucket and sliding window counters. It uses
+the limits you set on the instance, just like the default key. At 60 requests
+per minute, each key starts with a burst of 6. Removing a key clears its
+counters. Its next request starts a fresh bucket with the same instance limits.
 
 ```python
 from fast_litellm import _rust

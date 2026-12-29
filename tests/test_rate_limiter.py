@@ -44,6 +44,17 @@ def test_instances_do_not_share_a_bucket():
     assert _allowed_in_a_row(b, 50) == 6
 
 
+def test_named_key_uses_instance_limits_on_first_check():
+    limiter = SimpleRateLimiter(requests_per_minute=60)
+    result = limiter.check("user-a")
+
+    assert result["allowed"] is True
+    assert result["remaining_requests"] == 5
+    config = limiter.get_stats()["user-a"]["config"]
+    assert config["requests_per_minute"] == 60
+    assert config["burst_size"] == 6
+
+
 def test_named_keys_are_tracked_per_instance():
     a = SimpleRateLimiter(requests_per_minute=60)
     b = SimpleRateLimiter(requests_per_minute=60)
