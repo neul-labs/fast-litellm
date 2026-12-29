@@ -153,7 +153,7 @@ rust_token_counting disabled 0.0
 fast_litellm.reset_errors(feature_name: Optional[str] = None) -> None
 ```
 
-Reset error counts for features.
+Reset error counts for features. A feature that was disabled by its errors gets its earlier state back. A feature disabled by configuration or by poor performance stays disabled.
 
 **Parameters:**
 
