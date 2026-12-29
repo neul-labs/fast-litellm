@@ -224,6 +224,12 @@ remaining = limiter.get_remaining("user_123")
 
 # Get statistics
 stats = limiter.get_stats()
+
+# Remove a specific key
+removed = limiter.remove_key("user_123")
+
+# Evict keys idle longer than max_idle_ms (default: 3600000 ms / 1 hour)
+evicted_count = limiter.cleanup_idle(max_idle_ms=3_600_000)
 ```
 
 ### SimpleConnectionPool
@@ -288,6 +294,8 @@ import fast_litellm
 # Rate limiting
 result = fast_litellm.check_rate_limit("user_key")
 stats = fast_litellm.get_rate_limit_stats()
+removed = fast_litellm.remove_rate_limit_key("user_key")
+evicted = fast_litellm.cleanup_idle_rate_limits(max_idle_ms=3_600_000)
 
 # Connection pool
 conn_id = fast_litellm.get_connection("https://api.openai.com")
