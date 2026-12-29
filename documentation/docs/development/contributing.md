@@ -118,6 +118,25 @@ python scripts/run_benchmarks.py --iterations 100
 ./scripts/compare_performance.py
 ```
 
+## Benchmarking
+
+`scripts/run_benchmarks.py` writes its report to `BENCHMARK.md`:
+
+```bash
+# Quick benchmark (50 iterations)
+python scripts/run_benchmarks.py --iterations 50
+
+# Full benchmark with memory pressure tests
+python scripts/run_benchmarks.py --iterations 200 \
+  --memory-texts 100 --memory-text-size 1000 --memory-keys 1000
+
+# Skip concurrent benchmarks for faster runs
+python scripts/run_benchmarks.py --iterations 100 --skip-concurrent
+
+# Also write the raw results as JSON
+python scripts/run_benchmarks.py --iterations 100 --output benchmark_results.json
+```
+
 ## Adding a New Rust Function
 
 1. Implement in `src/<module>.rs`.
@@ -153,6 +172,8 @@ Before opening a PR:
 - Update documentation under `documentation/docs/` when behaviour changes
 - Add tests for new functionality
 
+The pull request template, [`.github/PULL_REQUEST_TEMPLATE.md`](https://github.com/neul-labs/fast-litellm/blob/main/.github/PULL_REQUEST_TEMPLATE.md), lists the checks to run.
+
 ## Release Process
 
 1. Update version in `Cargo.toml` (`pyproject.toml` reads it dynamically via maturin).
@@ -160,6 +181,12 @@ Before opening a PR:
 3. Run the full benchmark suite and update `BENCHMARK.md`.
 4. Tag the release: `git tag v0.x.x && git push origin v0.x.x`.
 5. CI publishes to PyPI automatically.
+
+## Getting Help
+
+- **GitHub Issues**: bug reports and feature requests
+- **GitHub Discussions**: questions and community support
+- **CLAUDE.md**: development guidelines and architecture
 
 ## Code of Conduct
 

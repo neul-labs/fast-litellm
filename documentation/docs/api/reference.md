@@ -23,6 +23,18 @@ if fast_litellm.RUST_ACCELERATION_AVAILABLE:
     print("Rust acceleration is active")
 ```
 
+#### \_\_version\_\_
+
+```python
+fast_litellm.__version__: str
+```
+
+The installed package version.
+
+```python
+print(f"Fast LiteLLM version: {fast_litellm.__version__}")
+```
+
 ---
 
 ## Core Functions
@@ -398,6 +410,8 @@ Get an available deployment for a model.
 
 ## Classes
 
+When Rust acceleration is available, these classes are exposed in `fast_litellm._rust`.
+
 ### SimpleTokenCounter
 
 Token counting with cost estimation.
@@ -414,6 +428,17 @@ class SimpleTokenCounter:
     def model_max_tokens(self) -> int: ...
 ```
 
+```python
+from fast_litellm import _rust
+
+counter = _rust.SimpleTokenCounter(model_max_tokens=4096)
+
+tokens = counter.count_tokens("Hello world", "gpt-4")
+token_counts = counter.count_tokens_batch(["Text 1", "Text 2", "Text 3"], "gpt-4")
+cost = counter.estimate_cost(input_tokens=1000, output_tokens=500, model="gpt-4")
+limits = counter.get_model_limits("gpt-4")
+```
+
 ---
 
 ### SimpleRateLimiter
@@ -427,6 +452,24 @@ class SimpleRateLimiter:
     def is_allowed(self, key: Optional[str] = None) -> bool: ...
     def get_remaining(self, key: Optional[str] = None) -> int: ...
     def get_stats(self) -> Dict[str, Any]: ...
+```
+
+```python
+from fast_litellm import _rust
+
+limiter = _rust.SimpleRateLimiter(requests_per_minute=60)
+
+result = limiter.check("user_123")
+if result["allowed"]:
+    print(f"Remaining: {result['remaining_requests']}")
+else:
+    print(f"Retry after: {result.get('retry_after_ms')}ms")
+
+if limiter.is_allowed("user_123"):
+    pass  # process the request
+
+remaining = limiter.get_remaining("user_123")
+stats = limiter.get_stats()
 ```
 
 ---
@@ -445,11 +488,30 @@ class SimpleConnectionPool:
     def get_stats(self) -> Dict[str, Any]: ...
 ```
 
+```python
+from fast_litellm import _rust
+
+pool = _rust.SimpleConnectionPool()
+
+conn_id = pool.get_connection("https://api.openai.com")
+if conn_id:
+    try:
+        is_healthy = pool.health_check(conn_id)
+        # use the connection
+    finally:
+        pool.return_connection(conn_id)
+
+pool.cleanup()
+stats = pool.get_stats()
+```
+
 ---
 
 ### AdvancedRouter
 
 Advanced routing with multiple strategies.
+
+This is a standalone Fast LiteLLM API. It does not replace LiteLLM's `Router`; LiteLLM routing depends on alias resolution and weighted-selection behavior that this API does not currently implement.
 
 ```python
 class AdvancedRouter:
@@ -462,6 +524,22 @@ class AdvancedRouter:
     ) -> Optional[Dict]: ...
     @property
     def strategy(self) -> str: ...
+```
+
+```python
+from fast_litellm import _rust
+
+router = _rust.AdvancedRouter(strategy="simple_shuffle")
+
+model_list = [
+    {"model_name": "gpt-4", "litellm_params": {"model": "gpt-4"}},
+    {"model_name": "gpt-4", "litellm_params": {"model": "gpt-4-turbo"}},
+]
+deployment = router.get_available_deployment(
+    model_list=model_list,
+    model="gpt-4",
+    blocked_models=[],
+)
 ```
 
 **Strategies:**
