@@ -1,5 +1,9 @@
 # Proxy Integration
 
+`FAST_LITELLM_RUST_ROUTING` remains accepted for feature-status compatibility,
+but does not change LiteLLM routing. `AdvancedRouter` is standalone and does
+not replace the proxy's LiteLLM Router.
+
 Fast LiteLLM accelerates LiteLLM through import-time monkeypatching. When running the LiteLLM proxy server, the key requirement is ensuring `fast_litellm` is imported **before** the proxy server loads `litellm`.
 
 ## Gunicorn
@@ -69,9 +73,9 @@ def post_fork(server, worker):
 gunicorn litellm.proxy.proxy_server:app -c gunicorn_conf.py
 ```
 
-### Wrapper with Feature Settings
+### Wrapper with Status Logging
 
-For production, the wrapper module can also set the feature flags before `fast_litellm` loads and log the acceleration status when the proxy starts.
+For production, the wrapper module can also log the acceleration status when the proxy starts.
 
 **Create `proxy_app.py`:**
 
@@ -82,13 +86,6 @@ Fast LiteLLM accelerated proxy server.
 Usage:
     gunicorn proxy_app:app -c gunicorn_conf.py
 """
-import os
-
-# Configure features before import
-os.environ.setdefault("FAST_LITELLM_RUST_ROUTING", "enabled")
-os.environ.setdefault("FAST_LITELLM_RUST_RATE_LIMITING", "enabled")
-os.environ.setdefault("FAST_LITELLM_RUST_CONNECTION_POOLING", "enabled")
-
 # Apply acceleration
 import fast_litellm
 
@@ -143,8 +140,6 @@ services:
     ports:
       - "4000:4000"
     environment:
-      - FAST_LITELLM_RUST_ROUTING=enabled
-      - FAST_LITELLM_RUST_RATE_LIMITING=enabled
       - LITELLM_MASTER_KEY=${LITELLM_MASTER_KEY}
     volumes:
       - ./litellm_config.yaml:/app/litellm_config.yaml
@@ -171,8 +166,6 @@ User=litellm
 Group=litellm
 WorkingDirectory=/opt/litellm
 Environment="PATH=/opt/litellm/venv/bin"
-Environment="FAST_LITELLM_RUST_ROUTING=enabled"
-Environment="FAST_LITELLM_RUST_RATE_LIMITING=enabled"
 ExecStart=/opt/litellm/venv/bin/gunicorn app:app \
     --preload \
     -w 4 \
@@ -217,10 +210,6 @@ spec:
         ports:
         - containerPort: 4000
         env:
-        - name: FAST_LITELLM_RUST_ROUTING
-          value: "enabled"
-        - name: FAST_LITELLM_RUST_RATE_LIMITING
-          value: "enabled"
         - name: LITELLM_MASTER_KEY
           valueFrom:
             secretKeyRef:

@@ -511,6 +511,8 @@ stats = pool.get_stats()
 
 Advanced routing with multiple strategies.
 
+This is a standalone Fast LiteLLM API. It does not replace LiteLLM's `Router`; LiteLLM routing depends on alias resolution and weighted-selection behavior that this API does not currently implement.
+
 ```python
 class AdvancedRouter:
     def __init__(self, strategy: str = "simple_shuffle") -> None: ...
@@ -554,7 +556,7 @@ deployment = router.get_available_deployment(
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `FAST_LITELLM_ENABLED` | `true` | Enable/disable all acceleration |
-| `FAST_LITELLM_RUST_ROUTING` | `false` | Enable Rust routing |
+| `FAST_LITELLM_RUST_ROUTING` | `false` | Feature-status compatibility only; does not alter LiteLLM Router routing |
 | `FAST_LITELLM_RUST_TOKEN_COUNTING` | `false` | No longer patches `litellm.token_counter` ([#56](https://github.com/neul-labs/fast-litellm/issues/56)); logs a warning if set |
 | `FAST_LITELLM_RUST_RATE_LIMITING` | `true` | Enable Rust rate limiting |
 | `FAST_LITELLM_RUST_CONNECTION_POOLING` | `true` | Enable Rust connection pool |

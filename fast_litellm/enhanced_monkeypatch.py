@@ -451,19 +451,16 @@ def enhanced_apply_acceleration(rust_extensions_module) -> bool:
 
     # Get the Rust extension modules
     try:
-        fast_litellm = rust_extensions_module.fast_litellm
         _rust = rust_extensions_module._rust
     except AttributeError as e:
         logger.error(f"Could not access Rust extensions: {e}")
         return False
 
-    # Patch routing components with feature flag
-    if hasattr(fast_litellm, "AdvancedRouter"):
-        total_patches += 1
-        if enhanced_patch_class(
-            "litellm.router", "Router", fast_litellm.AdvancedRouter, "rust_routing"
-        ):
-            success_count += 1
+    # LiteLLM's Router and simple_shuffle remain untouched. AdvancedRouter's
+    # get_available_deployment() has a different contract: it does not resolve
+    # aliases or apply request-scoped/deployment weights, so routing through it
+    # would change LiteLLM behavior. AdvancedRouter remains available as a
+    # standalone Fast LiteLLM API.
 
     # Token counting is not patched. LiteLLM's token_counter counts message
     # framing, tools, images, PDFs and custom tokenizers, and extrapolates long

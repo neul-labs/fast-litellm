@@ -129,7 +129,6 @@ module = [
     "fast_litellm.archive.*",
     "fast_litellm.diagnostics",
     "fast_litellm.performance_monitor",
-    "fast_litellm.feature_flags",
     "fast_litellm.enhanced_monkeypatch",
 ]
 ignore_errors = true

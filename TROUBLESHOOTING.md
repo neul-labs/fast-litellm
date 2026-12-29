@@ -137,7 +137,7 @@ print(stats)
 | Variable | Description | Default |
 |----------|-------------|---------|
 | `FAST_LITELLM_ENABLED` | Set to `false` to disable all Rust acceleration | `true` |
-| `FAST_LITELLM_RUST_ROUTING` | Control routing feature | `disabled` |
+| `FAST_LITELLM_RUST_ROUTING` | Feature-status compatibility only; LiteLLM's Router remains unchanged | `disabled` |
 | `FAST_LITELLM_RUST_TOKEN_COUNTING` | No longer patches `litellm.token_counter` (#56); logs a warning if set | `disabled` |
 | `FAST_LITELLM_RUST_RATE_LIMITING` | Control rate limiting | `enabled` |
 | `FAST_LITELLM_RUST_CONNECTION_POOLING` | Control connection pooling | `enabled` |
@@ -152,14 +152,14 @@ is logged when only the old name is used.
 ### Feature Flag Syntax
 
 ```bash
-# Enable/disable
+# Enable/disable the feature-status value; LiteLLM's Router is unchanged
 export FAST_LITELLM_RUST_ROUTING=enabled
 export FAST_LITELLM_RUST_ROUTING=disabled
 
-# Canary deployment (5% of requests)
+# Canary feature-status value; this does not route LiteLLM requests
 export FAST_LITELLM_RUST_ROUTING=canary:5
 
-# Gradual rollout (50% of requests)
+# Gradual feature-status value; this does not route LiteLLM requests
 export FAST_LITELLM_RUST_ROUTING=rollout:50
 ```
 
