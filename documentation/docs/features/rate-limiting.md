@@ -23,24 +23,7 @@ The rate limiter controls request rates to prevent API quota exhaustion and ensu
 
 ## Basic Usage
 
-### Automatic Acceleration
-
-Rate limiting is automatically accelerated when you import `fast_litellm`:
-
-```python
-import fast_litellm
-import litellm
-
-# Rate limiting is now accelerated for all LiteLLM calls
-response = litellm.completion(
-    model="gpt-3.5-turbo",
-    messages=[{"role": "user", "content": "Hello!"}]
-)
-```
-
-### Direct API Access
-
-Use the rate limiter directly for custom rate limiting:
+Call `fast_litellm.check_rate_limit(key)` or use a standalone limiter. Importing Fast LiteLLM does not rate-limit LiteLLM requests.
 
 ```python
 from fast_litellm import SimpleRateLimiter

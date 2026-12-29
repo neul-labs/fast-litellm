@@ -58,9 +58,9 @@ print(f"Status: {health['status']}")
 fast_litellm.apply_acceleration() -> bool
 ```
 
-Manually apply acceleration patches. Called automatically on import.
+Compatibility entry point. It does not install patches in LiteLLM.
 
-**Returns:** `True` if patches were applied successfully.
+Returns `False` because no patches are applied.
 
 ---
 
@@ -85,8 +85,8 @@ Get the current status of acceleration patches.
 **Returns:**
 ```python
 {
-    "applied": True,
-    "components": ["routing", "token_counting", "rate_limiting", "connection_pooling"]
+    "applied": False,
+    "components": []
 }
 ```
 
@@ -480,7 +480,4 @@ class AdvancedRouter:
 | `FAST_LITELLM_ENABLED` | `true` | Enable/disable all acceleration |
 | `FAST_LITELLM_RUST_ROUTING` | `false` | Feature-status compatibility only; does not alter LiteLLM Router routing |
 | `FAST_LITELLM_RUST_TOKEN_COUNTING` | `false` | No longer patches `litellm.token_counter` ([#56](https://github.com/neul-labs/fast-litellm/issues/56)); logs a warning if set |
-| `FAST_LITELLM_RUST_RATE_LIMITING` | `true` | Enable Rust rate limiting |
-| `FAST_LITELLM_RUST_CONNECTION_POOLING` | `true` | Enable Rust connection pool |
 | `FAST_LITELLM_FEATURE_CONFIG` | - | Path to feature config file |
-| `FAST_LITELLM_BATCH_TOKEN_COUNTING` | `true` | Enable batch token counting |

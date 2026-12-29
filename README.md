@@ -11,7 +11,7 @@
 
 ## Why Fast LiteLLM?
 
-Fast LiteLLM is a drop-in Rust acceleration layer for LiteLLM that provides targeted performance improvements where it matters most:
+Fast LiteLLM is a collection of Rust APIs for LiteLLM applications that provides targeted performance improvements where it matters most:
 
 - **3.2x faster** connection-pool lookups with DashMap lock-free data structures
 - **1.6x faster** rate-limit checks with atomic operations
@@ -37,14 +37,10 @@ pip install fast-litellm
 ## Quick Start
 
 ```python
-import fast_litellm  # Install wrappers before importing LiteLLM
-import litellm
+import fast_litellm
 
-# Token counting always uses LiteLLM; routing does by default.
-response = litellm.completion(
-    model="gpt-3.5-turbo",
-    messages=[{"role": "user", "content": "Hello!"}]
-)
+counter = fast_litellm.SimpleTokenCounter()
+counts = counter.count_tokens_batch(["hello", "world"], "gpt-4")
 ```
 
 For the standalone Rust router API, see [AdvancedRouter](docs/api.md#advancedrouter). LiteLLM's Router remains its own implementation.
@@ -122,7 +118,7 @@ Fast LiteLLM works with LiteLLM's proxy server. When using gunicorn, the easiest
 **Create `app.py`:**
 
 ```python
-import fast_litellm  # Apply acceleration before litellm loads
+import fast_litellm  # Standalone APIs for application code
 from litellm.proxy.proxy_server import app
 ```
 
@@ -132,7 +128,7 @@ from litellm.proxy.proxy_server import app
 gunicorn app:app --preload -w 4 -k uvicorn.workers.UvicornWorker -b 0.0.0.0:4000
 ```
 
-The `--preload` flag ensures fast_litellm patches litellm in the master process before workers fork, so all workers inherit the configured feature flags.
+Gunicorn loads the application before forking workers when you use `--preload`. This does not install any LiteLLM patches.
 
 For more deployment options (Docker, systemd, config files), see the [Proxy Integration Guide](docs/proxy-integration.md).
 
@@ -141,9 +137,6 @@ For more deployment options (Docker, systemd, config files), see the [Proxy Inte
 LiteLLM routing remains unchanged. `AdvancedRouter` can be used directly as a standalone API, but `FAST_LITELLM_RUST_ROUTING` does not replace LiteLLM's Router because it would not preserve LiteLLM's aliases and weighted selection behavior. `FAST_LITELLM_RUST_TOKEN_COUNTING` no longer changes `litellm.token_counter` ([#56](https://github.com/neul-labs/fast-litellm/issues/56)); use `SimpleTokenCounter` directly instead.
 
 ```bash
-# Gradual rollout (10% of traffic)
-export FAST_LITELLM_BATCH_TOKEN_COUNTING=canary:10
-
 # Custom configuration file
 export FAST_LITELLM_FEATURE_CONFIG=/path/to/config.json
 ```

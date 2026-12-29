@@ -424,15 +424,15 @@ def enhanced_patch_class(
         return False
 
 
-def enhanced_apply_acceleration(rust_extensions_module) -> bool:
+def enhanced_apply_acceleration(rust_extensions_module=None) -> bool:
     """
-    Apply Rust acceleration using enhanced patching with feature flags.
+    Keep the legacy entry point without replacing LiteLLM APIs.
 
     Args:
         rust_extensions_module: The imported rust_extensions module
 
     Returns:
-        bool: True if acceleration was applied successfully, False otherwise
+        bool: False because there are no automatic patches.
     """
     if (
         not hasattr(rust_extensions_module, "RUST_ACCELERATION_AVAILABLE")
@@ -441,19 +441,6 @@ def enhanced_apply_acceleration(rust_extensions_module) -> bool:
         logger.info(
             "Rust acceleration is not available. Falling back to Python implementations."
         )
-        return False
-
-    logger.info("Applying enhanced Rust acceleration with feature flags...")
-
-    # Track successful patches
-    success_count = 0
-    total_patches = 0
-
-    # Get the Rust extension modules
-    try:
-        _rust = rust_extensions_module._rust
-    except AttributeError as e:
-        logger.error(f"Could not access Rust extensions: {e}")
         return False
 
     # LiteLLM's Router and simple_shuffle remain untouched. AdvancedRouter's
@@ -475,45 +462,7 @@ def enhanced_apply_acceleration(rust_extensions_module) -> bool:
             "count plain text with tiktoken encodings."
         )
 
-    # Patch rate limiting
-    if hasattr(_rust, "SimpleRateLimiter"):
-        total_patches += 1
-        if enhanced_patch_class(
-            "litellm",
-            "SimpleRateLimiter",
-            _rust.SimpleRateLimiter,
-            "rust_rate_limiting",
-        ):
-            success_count += 1
-
-    # Patch connection pooling
-    if hasattr(_rust, "SimpleConnectionPool"):
-        total_patches += 1
-        if enhanced_patch_class(
-            "litellm",
-            "SimpleConnectionPool",
-            _rust.SimpleConnectionPool,
-            "rust_connection_pooling",
-        ):
-            success_count += 1
-
-    # Add new batch processing function if available
-    if hasattr(_rust, "SimpleTokenCounter"):
-        counter = _rust.SimpleTokenCounter(100)
-        if hasattr(counter, "count_tokens_batch"):
-            total_patches += 1
-            if enhanced_patch_function(
-                "litellm.utils",
-                "count_tokens_batch",
-                counter.count_tokens_batch,
-                "batch_token_counting",
-            ):
-                success_count += 1
-
-    logger.info(
-        f"Applied {success_count}/{total_patches} enhanced Rust acceleration patches successfully."
-    )
-    return success_count > 0
+    return False
 
 
 def remove_enhanced_acceleration() -> None:

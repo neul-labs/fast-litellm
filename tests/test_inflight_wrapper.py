@@ -15,7 +15,8 @@ async def test_inflight_rust_call_does_not_prevent_rollback(monkeypatch):
         if key.startswith(("FAST_LITELLM_", "LITELLM_RUST_")):
             monkeypatch.delenv(key)
 
-    feature = "rust_rate_limiting"
+    feature = "rust_routing"
+    monkeypatch.setenv("FAST_LITELLM_RUST_ROUTING", "enabled")
     manager = feature_flags.FeatureFlagManager()
     monkeypatch.setattr(feature_flags, "_feature_manager", manager)
 
@@ -50,7 +51,7 @@ async def test_inflight_rust_call_does_not_prevent_rollback(monkeypatch):
         assert not first.done()
 
         # Reload the feature on the same manager while the first call is blocked.
-        monkeypatch.setenv("FAST_LITELLM_RUST_RATE_LIMITING", "enabled")
+        monkeypatch.setenv("FAST_LITELLM_RUST_ROUTING", "enabled")
         manager._load_env_overrides()
         assert manager.is_enabled(feature)
 

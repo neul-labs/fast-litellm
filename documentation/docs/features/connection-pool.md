@@ -4,7 +4,7 @@ Fast LiteLLM provides a high-performance connection pool using Rust's DashMap fo
 
 ## Overview
 
-The connection pool manages HTTP connections to API endpoints, reducing the overhead of establishing new connections for each request.
+The pool tracks connection IDs per endpoint. Your HTTP client manages the sockets.
 
 ### Key Features
 
@@ -22,30 +22,13 @@ The connection pool manages HTTP connections to API endpoints, reducing the over
 
 ## Basic Usage
 
-### Automatic Acceleration
-
-When you import `fast_litellm`, connection pooling is automatically accelerated:
-
-```python
-import fast_litellm
-import litellm
-
-# Connection pooling is now accelerated
-response = litellm.completion(
-    model="gpt-3.5-turbo",
-    messages=[{"role": "user", "content": "Hello!"}]
-)
-```
-
-### Direct API Access
-
-You can also use the connection pool directly:
+Call `fast_litellm.get_connection(endpoint)` or use the standalone pool. LiteLLM does not call the pool automatically.
 
 ```python
 from fast_litellm import SimpleConnectionPool
 
 # Create a pool
-pool = SimpleConnectionPool(pool_name="my_pool")
+pool = SimpleConnectionPool()
 
 # Get a connection to an endpoint
 conn_id = pool.get_connection("https://api.openai.com")

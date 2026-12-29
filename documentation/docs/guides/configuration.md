@@ -24,8 +24,6 @@ Enable or disable specific features:
 # Disable specific features
 export FAST_LITELLM_RUST_ROUTING=false
 export FAST_LITELLM_RUST_TOKEN_COUNTING=false
-export FAST_LITELLM_RUST_RATE_LIMITING=false
-export FAST_LITELLM_RUST_CONNECTION_POOLING=false
 ```
 
 ### Accepted Flag Values
@@ -56,22 +54,6 @@ Create a JSON configuration file for complex setups:
     "rust_token_counting": {
       "enabled": true,
       "rollout_percentage": 100
-    },
-    "rust_rate_limiting": {
-      "enabled": true,
-      "rollout_percentage": 100,
-      "config": {
-        "requests_per_minute": 100,
-        "burst_size": 10
-      }
-    },
-    "rust_connection_pool": {
-      "enabled": true,
-      "rollout_percentage": 100,
-      "config": {
-        "max_connections_per_endpoint": 10,
-        "idle_timeout_seconds": 300
-      }
     }
   },
   "monitoring": {
@@ -148,9 +130,6 @@ from fast_litellm import SimpleConnectionPool
 
 # Default pool
 pool = SimpleConnectionPool()
-
-# Named pool
-pool = SimpleConnectionPool(pool_name="openai_pool")
 ```
 
 ### Connection Cleanup
@@ -254,14 +233,6 @@ fast_litellm.reset_errors("rust_routing")
 {
   "features": {
     "rust_token_counting": {
-      "enabled": true,
-      "rollout_percentage": 100
-    },
-    "rust_rate_limiting": {
-      "enabled": true,
-      "rollout_percentage": 100
-    },
-    "rust_connection_pool": {
       "enabled": true,
       "rollout_percentage": 100
     }

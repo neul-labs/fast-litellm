@@ -29,12 +29,12 @@ def report(name, samples):
 
 
 async def main():
-    name = "rust_rate_limiting"
+    name = "performance_monitoring"
     if (
         feature_flags._feature_manager._features[name].state
         != feature_flags.FeatureState.ENABLED
     ):
-        raise RuntimeError("Run with rust_rate_limiting enabled")
+        raise RuntimeError("Run with performance_monitoring enabled")
 
     wrapper = PerformanceWrapper(identity, identity, name)
     samples = timeit.repeat(lambda: wrapper(42), repeat=7, number=350_000)

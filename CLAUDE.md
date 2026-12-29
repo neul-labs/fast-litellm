@@ -213,7 +213,7 @@ uv run pytest tests/test_performance_comparison.py -v
 ### Feature Flag System
 - Configuration via a JSON file named by `FAST_LITELLM_FEATURE_CONFIG` (any path the operator chooses); defaults live in `fast_litellm/feature_flags.py`
 - Environment variable overrides: `FAST_LITELLM_ENABLED=true`
-- Per-feature control: `rust_routing`, `rust_token_counting`, `rust_rate_limiting`, `rust_connection_pool`
+- Per-feature control: `rust_routing`, `rust_token_counting`
 - Gradual rollout percentages and canary deployments supported
 
 ### Performance Monitoring
