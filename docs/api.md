@@ -80,7 +80,7 @@ status = fast_litellm.get_feature_status()
 
 ### `reset_errors(feature_name=None)`
 
-Reset error counts for features (errors can trigger automatic feature disabling).
+Reset error counts for features, and re-enable features that errors disabled. A feature disabled by configuration or by poor performance stays disabled.
 
 ```python
 fast_litellm.reset_errors("rust_routing")  # Reset specific feature
