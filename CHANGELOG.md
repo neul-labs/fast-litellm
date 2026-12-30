@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Documentation
+- Documented every runtime environment variable, its accepted values, default and legacy `LITELLM_RUST_*` alias in the configuration guide ([#103](https://github.com/neul-labs/fast-litellm/issues/103))
+
 ### Added
 - Added idle key eviction (`remove_key`, `cleanup_idle`, and opportunistic cleanup every 1,024 checks with a 1-hour idle threshold) to `RateLimiter` and `SimpleRateLimiter`, plus `remove_rate_limit_key` and `cleanup_idle_rate_limits` standalone functions ([#113](https://github.com/neul-labs/fast-litellm/issues/113))
 
