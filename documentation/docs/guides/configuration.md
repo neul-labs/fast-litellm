@@ -4,26 +4,29 @@ Fast LiteLLM works with zero configuration, but provides extensive options for f
 
 ## Environment Variables
 
-### Global Settings
+Every environment variable the package reads at runtime is listed below.
+When both a `FAST_LITELLM_*` variable and its legacy alias are set, the
+`FAST_LITELLM_*` value wins; using only the legacy alias logs a deprecation
+warning once per variable.
 
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `FAST_LITELLM_ENABLED` | `true` | Enable/disable all acceleration |
-| `FAST_LITELLM_FEATURE_CONFIG` | - | Path to JSON configuration file |
+| Variable | Accepted values | Default | What it does | Legacy alias |
+|----------|-----------------|---------|--------------|--------------|
+| `FAST_LITELLM_ENABLED` | `false`, `0` or `disabled` (case-insensitive) disables every feature; any other value leaves the per-feature defaults in place | Unset | Global switch for all features | None |
+| `FAST_LITELLM_DISABLE_ALL` | `true` (case-insensitive) disables every feature | Unset | Global kill switch for all features | `LITELLM_RUST_DISABLE_ALL` |
+| `FAST_LITELLM_FEATURE_CONFIG` | Path to a JSON file | Unset | Loads feature states and rollout percentages from the named JSON configuration file (see below) | `LITELLM_RUST_FEATURE_CONFIG` |
+| `FAST_LITELLM_ALERT_FILE` | Path to a file inside the installed `fast_litellm` package directory; paths outside it are refused with a warning | Unset | Appends performance alerts as JSON lines to the named file | `LITELLM_RUST_ALERT_FILE` |
+| `LITELLM_ROLLOUT_SECRET` | Any string; keep it secret | Unset (a fallback hash is used) | Keys the HMAC that buckets a request ID into a canary, rollout or shadow percentage, so the bucket cannot be gamed | None |
+| `FAST_LITELLM_RUST_ROUTING` | Feature flag values (see below) | `false` | Feature flag for Rust routing. It remains accepted and appears in feature status, but does not change LiteLLM routing or enable a Router replacement; Rust `AdvancedRouter` is a standalone API whose selector does not preserve LiteLLM's alias and weighted-selection behavior | `LITELLM_RUST_RUST_ROUTING` |
+| `FAST_LITELLM_RUST_TOKEN_COUNTING` | Feature flag values (see below) | `false` | Feature flag for Rust token counting. It no longer replaces `litellm.token_counter`; count plain text with `fast_litellm.SimpleTokenCounter` directly | `LITELLM_RUST_RUST_TOKEN_COUNTING` |
+| `FAST_LITELLM_RUST_RATE_LIMITING` | Feature flag values (see below) | `true` | Feature flag for Rust rate limiting | `LITELLM_RUST_RUST_RATE_LIMITING` |
+| `FAST_LITELLM_RUST_CONNECTION_POOLING` | Feature flag values (see below) | `rollout:50` | Feature flag for Rust connection pooling | `LITELLM_RUST_RUST_CONNECTION_POOLING` |
+| `FAST_LITELLM_BATCH_TOKEN_COUNTING` | Feature flag values (see below) | `canary:10` | Feature flag for batch token counting; depends on `FAST_LITELLM_RUST_TOKEN_COUNTING` | `LITELLM_RUST_BATCH_TOKEN_COUNTING` |
+| `FAST_LITELLM_ASYNC_ROUTING` | Feature flag values (see below) | `shadow:5` | Feature flag for async routing; depends on `FAST_LITELLM_RUST_ROUTING` | `LITELLM_RUST_ASYNC_ROUTING` |
+| `FAST_LITELLM_PERFORMANCE_MONITORING` | Feature flag values (see below) | `true` | Feature flag for performance monitoring | `LITELLM_RUST_PERFORMANCE_MONITORING` |
 
-### Feature Toggles
-
-`FAST_LITELLM_RUST_ROUTING` remains accepted and appears in feature status, but
-does not change LiteLLM routing or enable a Router replacement. Rust
-`AdvancedRouter` is a standalone API. Its selector does not preserve LiteLLM's
-alias and weighted-selection behavior.
-
-Enable or disable specific features:
+For example, to disable specific features:
 
 ```bash
-# Disable specific features
-export FAST_LITELLM_RUST_ROUTING=false
-export FAST_LITELLM_RUST_TOKEN_COUNTING=false
 export FAST_LITELLM_RUST_RATE_LIMITING=false
 export FAST_LITELLM_RUST_CONNECTION_POOLING=false
 ```
