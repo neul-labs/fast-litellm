@@ -17,7 +17,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Upgraded PyO3 from 0.24 to 0.30 to fix RUSTSEC-2026-0176 (out-of-bounds read in `PyList`/`PyTuple` iterator `nth`/`nth_back`) and RUSTSEC-2026-0177 (missing `Sync` bound on `PyCFunction::new_closure`)
 
 ### Fixed
-- Fixed Rust performance CSV exports corrupting component names containing commas, double quotes or line breaks ([#77](https://github.com/neul-labs/fast-litellm/issues/77)).
 - Fixed request-ID rollout checks without a configured rollout secret raising an exception (#120).
 - Existing sync and async performance wrappers now honor feature state changes, including automatic rollback and temporary disables (#100).
 - `litellm.token_counter` is no longer replaced, even with `FAST_LITELLM_RUST_TOKEN_COUNTING=true`. The Rust replacement returned different counts from LiteLLM for messages, tools, images, long texts and `litellm.disable_token_counter` ([#56](https://github.com/neul-labs/fast-litellm/issues/56)). The flag now only logs a warning; count plain text with `fast_litellm.SimpleTokenCounter` directly.
@@ -25,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `check_rate_limit` now computes `retry_after_ms` from the token bucket refill time (keeping the 1 s fallback when `requests_per_second` is 0) and remaining window duration instead of returning fixed 1 s, 60 s, or 1 h values ([#112](https://github.com/neul-labs/fast-litellm/issues/112))
 - `get_connection` with an endpoint that has no scheme, such as `api.openai.com`, no longer makes the connection pool refuse every later request ([#92](https://github.com/neul-labs/fast-litellm/issues/92))
 - `estimate_cost`, `get_model_limits` and `validate_input` no longer panic the second time they are called with a model name that only matches the pricing table after normalization, such as `my-gateway/gpt-4o` ([#64](https://github.com/neul-labs/fast-litellm/issues/64))
+- Fixed Rust performance CSV exports corrupting component names containing commas, double quotes or line breaks ([#77](https://github.com/neul-labs/fast-litellm/issues/77)).
 
 ### Changed
 - Rust token counting and routing are now opt-in. The wrappers default to LiteLLM because Rust token counts can omit message overhead, tools and images, and routing can be slower ([#11](https://github.com/neul-labs/fast-litellm/issues/11)). To restore either Rust implementation, set `FAST_LITELLM_RUST_TOKEN_COUNTING=true` or `FAST_LITELLM_RUST_ROUTING=true` before importing `fast_litellm`.
