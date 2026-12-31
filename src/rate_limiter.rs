@@ -197,7 +197,7 @@ impl SlidingWindowCounter {
         self.cleanup_old_windows(now);
 
         let current_window = now / self.window_size_ms;
-        let current_count = self.get_current_count(current_window);
+        let current_count = self.get_current_count(now);
 
         if current_count < self.limit {
             let window_counter = self
@@ -219,19 +219,34 @@ impl SlidingWindowCounter {
         }
     }
 
-    fn get_current_count(&self, current_window: u64) -> u64 {
-        let mut total = 0;
+    /// Requests counted over the `window_size_ms` interval that ends at `now`.
+    ///
+    /// The previous window is weighted by how much of it still overlaps that
+    /// interval: a full previous window counts in full at the start of the
+    /// current one and not at all at its end, which is the usual sliding-window
+    /// approximation.
+    fn get_current_count(&self, now: u64) -> u64 {
+        let current_window = now / self.window_size_ms;
+        let elapsed = now % self.window_size_ms;
 
-        // Count requests in current and previous windows for smooth sliding
-        for i in 0..=1 {
-            if let Some(window_key) = current_window.checked_sub(i) {
-                if let Some(window) = self.windows.get(&window_key) {
-                    total += window.load(Ordering::Relaxed);
-                }
-            }
-        }
+        let current = self.window_count(current_window);
+        let previous = current_window
+            .checked_sub(1)
+            .map(|window| {
+                let overlap = self.window_size_ms - elapsed;
+                u128::from(self.window_count(window)) * u128::from(overlap)
+                    / u128::from(self.window_size_ms)
+            })
+            .unwrap_or(0);
 
-        total
+        current.saturating_add(u64::try_from(previous).unwrap_or(u64::MAX))
+    }
+
+    fn window_count(&self, window: u64) -> u64 {
+        self.windows
+            .get(&window)
+            .map(|count| count.load(Ordering::Relaxed))
+            .unwrap_or(0)
     }
 
     fn cleanup_old_windows(&self, now: u64) {
@@ -250,8 +265,7 @@ impl SlidingWindowCounter {
     }
 
     fn get_remaining_at(&self, now: u64) -> u64 {
-        let current_window = now / self.window_size_ms;
-        let current_count = self.get_current_count(current_window);
+        let current_count = self.get_current_count(now);
 
         self.limit.saturating_sub(current_count)
     }
@@ -767,51 +781,58 @@ mod tests {
     #[test]
     fn check_rate_limit_at_reports_minute_retry_after() {
         let limiter = limiter(2, 1_000);
-        // Fill window 1 (60_000..120_000).
-        assert!(limiter.check_rate_limit_at("key", 60_000).allowed);
-        assert!(limiter.check_rate_limit_at("key", 90_000).allowed);
+        // Fill window 1 (60_000..120_000) near its end.
+        assert!(limiter.check_rate_limit_at("key", 119_000).allowed);
+        assert!(limiter.check_rate_limit_at("key", 119_500).allowed);
 
-        // In window 2 (120_000..180_000), the retry hint counts down to 180_000.
-        let r1 = limiter.check_rate_limit_at("key", 120_000);
+        // Still inside window 1: the retry hint counts down to 120_000.
+        let r1 = limiter.check_rate_limit_at("key", 119_600);
         assert!(!r1.allowed);
-        assert_eq!(r1.retry_after_ms, Some(60_000));
+        assert_eq!(r1.retry_after_ms, Some(400));
 
-        let r2 = limiter.check_rate_limit_at("key", 150_000);
+        let r2 = limiter.check_rate_limit_at("key", 119_900);
         assert!(!r2.allowed);
-        assert_eq!(r2.retry_after_ms, Some(30_000));
-
-        let r3 = limiter.check_rate_limit_at("key", 179_999);
-        assert!(!r3.allowed);
-        assert_eq!(r3.retry_after_ms, Some(1));
-        assert!(r3.retry_after_ms.unwrap() < r2.retry_after_ms.unwrap());
+        assert_eq!(r2.retry_after_ms, Some(100));
         assert!(r2.retry_after_ms.unwrap() < r1.retry_after_ms.unwrap());
 
-        assert!(limiter.check_rate_limit_at("key", 180_000).allowed);
+        // Right at 120_000 the previous window still counts in full.
+        let r3 = limiter.check_rate_limit_at("key", 120_000);
+        assert!(!r3.allowed);
+        assert_eq!(r3.retry_after_ms, Some(60_000));
+
+        // One millisecond in, the previous window's weight is 59_999/60_000, so
+        // its 2 requests contribute floor(2 * 59_999 / 60_000) = 1 and one fits.
+        assert!(limiter.check_rate_limit_at("key", 120_001).allowed);
     }
 
     #[test]
     fn check_rate_limit_at_reports_hour_retry_after() {
         let limiter = limiter(50, 2);
-        // Fill window 1 (3_600_000..7_200_000).
-        assert!(limiter.check_rate_limit_at("key", 3_600_000).allowed);
-        assert!(limiter.check_rate_limit_at("key", 5_000_000).allowed);
+        // Fill window 1 (3_600_000..7_200_000) near its end.
+        assert!(limiter.check_rate_limit_at("key", 7_100_000).allowed);
+        assert!(limiter.check_rate_limit_at("key", 7_150_000).allowed);
 
-        // In window 2 (7_200_000..10_800_000), the retry hint counts down to 10_800_000.
-        let r1 = limiter.check_rate_limit_at("key", 7_200_000);
+        // Still inside window 1: the retry hint counts down to 7_200_000.
+        let r1 = limiter.check_rate_limit_at("key", 7_150_001);
         assert!(!r1.allowed);
-        assert_eq!(r1.retry_after_ms, Some(3_600_000));
+        assert_eq!(r1.retry_after_ms, Some(49_999));
 
-        let r2 = limiter.check_rate_limit_at("key", 9_000_000);
+        let r2 = limiter.check_rate_limit_at("key", 7_170_000);
         assert!(!r2.allowed);
-        assert_eq!(r2.retry_after_ms, Some(1_800_000));
+        assert_eq!(r2.retry_after_ms, Some(30_000));
 
-        let r3 = limiter.check_rate_limit_at("key", 10_799_999);
+        let r3 = limiter.check_rate_limit_at("key", 7_199_999);
         assert!(!r3.allowed);
         assert_eq!(r3.retry_after_ms, Some(1));
         assert!(r3.retry_after_ms.unwrap() < r2.retry_after_ms.unwrap());
         assert!(r2.retry_after_ms.unwrap() < r1.retry_after_ms.unwrap());
 
-        assert!(limiter.check_rate_limit_at("key", 10_800_000).allowed);
+        // Right at 7_200_000 the previous window still counts in full.
+        let r4 = limiter.check_rate_limit_at("key", 7_200_000);
+        assert!(!r4.allowed);
+        assert_eq!(r4.retry_after_ms, Some(3_600_000));
+
+        assert!(limiter.check_rate_limit_at("key", 7_200_001).allowed);
     }
 
     #[test]
@@ -821,6 +842,22 @@ mod tests {
         assert_eq!(counter.try_increment_at(0), None);
         assert_eq!(counter.retry_after_ms_at(0), 60_000);
         assert_eq!(counter.retry_after_ms_at(59_999), 1);
+    }
+
+    #[test]
+    fn sliding_window_weights_the_previous_window() {
+        let counter = SlidingWindowCounter::new(60_000, 10);
+
+        // Ten requests at the end of the first window (t = 59_000).
+        for _ in 0..10 {
+            assert!(counter.try_increment_at(59_000).is_some());
+        }
+        // At the very start of the next window the previous one still counts in full.
+        assert_eq!(counter.try_increment_at(60_000), None);
+        // 90% into the next window only a tenth of the previous count remains.
+        assert_eq!(counter.get_remaining_at(114_000), 9);
+        assert!(counter.try_increment_at(114_000).is_some());
+        assert_eq!(counter.get_remaining_at(114_000), 8);
     }
 
     #[test]
