@@ -131,16 +131,16 @@ impl AdvancedRouter {
 
     pub fn update_metrics(&self, endpoint: &str, latency: f64, success: bool, cost: f64) {
         let success_val = if success { 1.0 } else { 0.0 };
-        let mut metrics = self
-            .metrics
-            .entry(endpoint.to_string())
-            .or_insert_with(|| RouteMetrics {
-                latency_ms: latency,
-                success_rate: success_val,
-                cost_per_request: cost,
-                active_requests: 0,
-                samples: 0,
-            });
+        let mut metrics =
+            self.metrics
+                .entry(endpoint.to_string())
+                .or_insert_with(|| RouteMetrics {
+                    latency_ms: latency,
+                    success_rate: success_val,
+                    cost_per_request: cost,
+                    active_requests: 0,
+                    samples: 0,
+                });
 
         if metrics.samples == 0 {
             metrics.latency_ms = latency;
@@ -157,16 +157,16 @@ impl AdvancedRouter {
     }
 
     pub fn increment_active_requests(&self, endpoint: &str) {
-        let mut metrics = self
-            .metrics
-            .entry(endpoint.to_string())
-            .or_insert_with(|| RouteMetrics {
-                latency_ms: 0.0,
-                success_rate: 1.0,
-                cost_per_request: 0.0,
-                active_requests: 0,
-                samples: 0,
-            });
+        let mut metrics =
+            self.metrics
+                .entry(endpoint.to_string())
+                .or_insert_with(|| RouteMetrics {
+                    latency_ms: 0.0,
+                    success_rate: 1.0,
+                    cost_per_request: 0.0,
+                    active_requests: 0,
+                    samples: 0,
+                });
         metrics.active_requests += 1;
     }
 
