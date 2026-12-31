@@ -7,26 +7,15 @@
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList};
 use pyo3::IntoPyObjectExt;
-use rand::Rng;
 use std::collections::HashMap;
 
 /// Generate a random index in [0, len) without modulo bias
 ///
-/// Uses rejection sampling to ensure uniform distribution across all indices.
-/// Avoids modulo bias by rejecting values that would cause non-uniform results.
 fn random_index(len: usize) -> usize {
     if len == 0 {
         return 0;
     }
-    let mut rng = rand::thread_rng();
-    // Use full usize range, not just 32 bits
-    let limit = usize::MAX / len * len;
-    loop {
-        let value = rng.gen::<usize>();
-        if value < limit {
-            return value % len;
-        }
-    }
+    rand::random_range(0..len)
 }
 
 // Helper function to convert HashMap<String, serde_json::Value> to PyDict
