@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Upgraded PyO3 from 0.24 to 0.30 to fix RUSTSEC-2026-0176 (out-of-bounds read in `PyList`/`PyTuple` iterator `nth`/`nth_back`) and RUSTSEC-2026-0177 (missing `Sync` bound on `PyCFunction::new_closure`)
 
 ### Fixed
+- `SlidingWindowCounter` (the per-minute and per-hour limits) now weights the previous window by how much of it still overlaps the last window instead of counting it in full, so a client that used its whole limit is no longer blocked for a whole extra window ([#96](https://github.com/neul-labs/fast-litellm/issues/96))
 - `reset_errors()` re-enables a feature that was disabled by its errors, with the state it had before. Features disabled by configuration or by poor performance stay disabled ([#85](https://github.com/neul-labs/fast-litellm/issues/85)).
 - Fixed request-ID rollout checks without a configured rollout secret raising an exception (#120).
 - Existing sync and async performance wrappers now honor feature state changes, including automatic rollback and temporary disables (#100).
