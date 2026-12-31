@@ -259,20 +259,76 @@ impl SimpleConnectionPool {
     }
 }
 
+fn extract_deployment_id(dict: &Bound<'_, PyDict>, fallback: &str) -> String {
+    if let Ok(Some(model_info)) = dict.get_item("model_info") {
+        if let Ok(info_dict) = model_info.cast::<PyDict>() {
+            if let Ok(Some(id)) = info_dict.get_item("id") {
+                if let Ok(id_str) = id.extract::<String>() {
+                    if !id_str.is_empty() {
+                        return id_str;
+                    }
+                }
+            }
+        }
+    }
+
+    if let Ok(Some(endpoint)) = dict.get_item("endpoint") {
+        if let Ok(endpoint_str) = endpoint.extract::<String>() {
+            if !endpoint_str.is_empty() {
+                return endpoint_str;
+            }
+        }
+    }
+
+    fallback.to_string()
+}
+
 /// Advanced router with multiple routing strategies
 #[pyclass]
 pub struct AdvancedRouter {
     strategy: String,
+    inner: core::AdvancedRouter,
 }
 
 #[pymethods]
 impl AdvancedRouter {
     #[new]
     #[pyo3(signature = (strategy="simple_shuffle"))]
-    fn new(strategy: &str) -> Self {
-        Self {
-            strategy: strategy.to_string(),
+    fn new(strategy: &str) -> PyResult<Self> {
+        if !core::VALID_STRATEGIES.contains(&strategy) {
+            return Err(pyo3::exceptions::PyValueError::new_err(format!(
+                "Unknown routing strategy: '{}'. Expected one of: {}",
+                strategy,
+                core::VALID_STRATEGIES.join(", ")
+            )));
         }
+
+        Ok(Self {
+            strategy: strategy.to_string(),
+            inner: core::AdvancedRouter::new(),
+        })
+    }
+
+    /// Record latency, success, and cost metrics for a deployment ID
+    #[pyo3(signature = (deployment_id, latency_ms, success=true, cost=0.0))]
+    fn update_metrics(&self, deployment_id: &str, latency_ms: f64, success: bool, cost: f64) {
+        self.inner
+            .update_metrics(deployment_id, latency_ms, success, cost);
+    }
+
+    /// Increment the active request count for a deployment ID
+    fn increment_active(&self, deployment_id: &str) {
+        self.inner.increment_active_requests(deployment_id);
+    }
+
+    /// Decrement the active request count for a deployment ID
+    fn decrement_active(&self, deployment_id: &str) {
+        self.inner.decrement_active_requests(deployment_id);
+    }
+
+    /// Return recorded per-deployment metrics
+    fn get_metrics(&self, py: Python) -> PyResult<Py<PyAny>> {
+        convert_hashmap_to_pydict(py, self.inner.get_metrics())
     }
 
     /// Get an available deployment for a model
@@ -286,12 +342,14 @@ impl AdvancedRouter {
     ) -> PyResult<Option<Py<PyAny>>> {
         let blocked = blocked_models.unwrap_or_default();
         let mut available: Vec<Py<PyAny>> = Vec::new();
+        let mut deployment_ids: Vec<String> = Vec::new();
 
         for item in model_list.iter() {
             if let Ok(dict) = item.cast_bound::<PyDict>(py) {
                 if let Ok(Some(name)) = dict.get_item("model_name") {
                     if let Ok(name_str) = name.extract::<String>() {
                         if name_str == model && !blocked.contains(&name_str) {
+                            deployment_ids.push(extract_deployment_id(dict, &name_str));
                             available.push(item.clone_ref(py));
                         }
                     }
@@ -299,8 +357,7 @@ impl AdvancedRouter {
             }
         }
 
-        if !available.is_empty() {
-            let index = random_index(available.len());
+        if let Some(index) = self.inner.select_index(&self.strategy, &deployment_ids) {
             return Ok(Some(available[index].clone_ref(py)));
         }
 
