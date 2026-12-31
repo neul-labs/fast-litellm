@@ -8,15 +8,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `AdvancedRouter` now has `update_metrics`, `increment_active`, `decrement_active` and `get_metrics`, which feed its `least_busy`, `latency_based` and `cost_based` strategies ([#75](https://github.com/neul-labs/fast-litellm/issues/75))
 - Added idle key eviction (`remove_key`, `cleanup_idle`, and opportunistic cleanup every 1,024 checks with a 1-hour idle threshold) to `RateLimiter` and `SimpleRateLimiter`, plus `remove_rate_limit_key` and `cleanup_idle_rate_limits` standalone functions ([#113](https://github.com/neul-labs/fast-litellm/issues/113))
 
 ### Changed
+- `AdvancedRouter` raises `ValueError` for an unknown strategy, and for a deployment without `model_info.id` when the strategy is not `simple_shuffle` ([#75](https://github.com/neul-labs/fast-litellm/issues/75))
 - Named keys in `SimpleRateLimiter` now use the instance's limits on first use and after eviction. For example, at 60 requests per minute each key starts with a burst of 6 instead of 20.
 
 ### Security
 - Upgraded PyO3 from 0.24 to 0.30 to fix RUSTSEC-2026-0176 (out-of-bounds read in `PyList`/`PyTuple` iterator `nth`/`nth_back`) and RUSTSEC-2026-0177 (missing `Sync` bound on `PyCFunction::new_closure`)
 
 ### Fixed
+- `AdvancedRouter` strategies other than `simple_shuffle` now have an effect; every strategy picked a random deployment ([#75](https://github.com/neul-labs/fast-litellm/issues/75))
 - `reset_errors()` re-enables a feature that was disabled by its errors, with the state it had before. Features disabled by configuration or by poor performance stay disabled ([#85](https://github.com/neul-labs/fast-litellm/issues/85)).
 - Fixed request-ID rollout checks without a configured rollout secret raising an exception (#120).
 - Existing sync and async performance wrappers now honor feature state changes, including automatic rollback and temporary disables (#100).
