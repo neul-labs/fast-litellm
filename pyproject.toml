@@ -1,5 +1,5 @@
 [build-system]
-requires = ["maturin>=1.16.0,<2.0"]
+requires = ["maturin>=1.17.0,<2.0"]
 build-backend = "maturin"
 
 [project]
@@ -83,7 +83,7 @@ dev = [
     "pymdown-extensions>=10.0.0",
 
     # Build and packaging
-    "maturin>=1.16.0,<2.0",
+    "maturin>=1.17.0,<2.0",
 ]
 test = [
     "hypothesis>=6",
@@ -203,7 +203,7 @@ ignore = [
 [dependency-groups]
 dev = [
     "hypothesis>=6",
-    "maturin>=1.16.0",
+    "maturin>=1.17.0",
     "mypy>=1.19.0",
     "pip-audit>=2.9.0",
     "pytest>=8.4.2",
