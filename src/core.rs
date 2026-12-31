@@ -58,9 +58,7 @@ impl AdvancedRouter {
             return None;
         }
 
-        let index = rand::random::<usize>() % route.endpoints.len();
-        // Note: Using modulo bias here is acceptable for endpoint selection
-        // as the bias is negligible for this use case
+        let index = rand::random_range(0..route.endpoints.len());
         Some(route.endpoints[index].clone())
     }
 
