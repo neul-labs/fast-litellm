@@ -141,6 +141,27 @@ impl TokenBucket {
             current_tokens
         }
     }
+
+    /// Milliseconds until `tokens` are available at `now`, or `None` if
+    /// `refill_rate == 0` and the bucket cannot earn more tokens.
+    fn retry_after_ms_at(&self, now: u64, tokens: u64) -> Option<u64> {
+        let current_tokens = self.tokens.load(Ordering::Relaxed);
+        let last_refill = self.last_refill.load(Ordering::Relaxed);
+        let time_passed = now.saturating_sub(last_refill);
+        let (tokens_to_add, _) = self.refill(time_passed);
+
+        if current_tokens.saturating_add(tokens_to_add) >= tokens {
+            return Some(0);
+        }
+        if self.refill_rate == 0 {
+            return None;
+        }
+
+        let needed = tokens.saturating_sub(current_tokens);
+        let total_ms = (u128::from(needed) * 1000).div_ceil(u128::from(self.refill_rate));
+        let wait_ms = total_ms.saturating_sub(u128::from(time_passed));
+        Some(u64::try_from(wait_ms).unwrap_or(u64::MAX))
+    }
 }
 
 fn current_time_ms() -> u64 {
@@ -169,11 +190,10 @@ impl SlidingWindowCounter {
     /// Count a request. Returns the window it was counted in, or `None` if the
     /// limit is reached.
     pub fn try_increment(&self) -> Option<u64> {
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_millis() as u64;
+        self.try_increment_at(current_time_ms())
+    }
 
+    fn try_increment_at(&self, now: u64) -> Option<u64> {
         self.cleanup_old_windows(now);
 
         let current_window = now / self.window_size_ms;
@@ -204,8 +224,10 @@ impl SlidingWindowCounter {
 
         // Count requests in current and previous windows for smooth sliding
         for i in 0..=1 {
-            if let Some(window) = self.windows.get(&(current_window - i)) {
-                total += window.load(Ordering::Relaxed);
+            if let Some(window_key) = current_window.checked_sub(i) {
+                if let Some(window) = self.windows.get(&window_key) {
+                    total += window.load(Ordering::Relaxed);
+                }
             }
         }
 
@@ -224,23 +246,33 @@ impl SlidingWindowCounter {
     }
 
     pub fn get_remaining(&self) -> u64 {
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_millis() as u64;
+        self.get_remaining_at(current_time_ms())
+    }
 
+    fn get_remaining_at(&self, now: u64) -> u64 {
         let current_window = now / self.window_size_ms;
         let current_count = self.get_current_count(current_window);
 
         self.limit.saturating_sub(current_count)
     }
+
+    /// Milliseconds remaining until the current window ends at `now`.
+    fn retry_after_ms_at(&self, now: u64) -> u64 {
+        self.window_size_ms - (now % self.window_size_ms)
+    }
 }
+
+const DEFAULT_MAX_IDLE_MS: u64 = 3_600_000;
+const AUTO_CLEANUP_INTERVAL: u64 = 1024;
 
 pub struct RateLimiter {
     token_buckets: DashMap<String, TokenBucket>,
     minute_counters: DashMap<String, SlidingWindowCounter>,
     hour_counters: DashMap<String, SlidingWindowCounter>,
     configs: DashMap<String, RateLimitConfig>,
+    last_seen: DashMap<String, AtomicU64>,
+    check_count: AtomicU64,
+    default_config: RateLimitConfig,
 }
 
 impl Default for RateLimiter {
@@ -251,15 +283,30 @@ impl Default for RateLimiter {
 
 impl RateLimiter {
     pub fn new() -> Self {
+        Self::with_default_config(RateLimitConfig::default())
+    }
+
+    pub fn with_default_config(default_config: RateLimitConfig) -> Self {
         Self {
             token_buckets: DashMap::new(),
             minute_counters: DashMap::new(),
             hour_counters: DashMap::new(),
             configs: DashMap::new(),
+            last_seen: DashMap::new(),
+            check_count: AtomicU64::new(0),
+            default_config,
         }
     }
 
     pub fn set_config(&self, key: &str, config: RateLimitConfig) {
+        // Lock configs first. Checks hold a read guard for the entire request,
+        // so replacing or removing a key cannot split a check across two buckets.
+        let entry = self.configs.entry(key.to_owned());
+        self.reset_counters_at(key, &config, current_time_ms());
+        entry.insert(config);
+    }
+
+    fn reset_counters_at(&self, key: &str, config: &RateLimitConfig, now: u64) {
         // Create token bucket for burst control
         let bucket = TokenBucket::new(config.burst_size, config.requests_per_second);
         self.token_buckets.insert(key.to_string(), bucket);
@@ -270,23 +317,53 @@ impl RateLimiter {
 
         self.minute_counters.insert(key.to_string(), minute_counter);
         self.hour_counters.insert(key.to_string(), hour_counter);
-        self.configs.insert(key.to_string(), config);
+        self.last_seen.insert(key.to_string(), AtomicU64::new(now));
     }
 
     pub fn check_rate_limit(&self, key: &str) -> RateLimitResult {
-        // Ensure config exists
-        if !self.configs.contains_key(key) {
-            self.set_config(key, RateLimitConfig::default());
+        self.check_rate_limit_at(key, current_time_ms())
+    }
+
+    fn check_rate_limit_at(&self, key: &str, now: u64) -> RateLimitResult {
+        let count = self
+            .check_count
+            .fetch_add(1, Ordering::Relaxed)
+            .wrapping_add(1);
+        if count % AUTO_CLEANUP_INTERVAL == 0 {
+            self.cleanup_idle_at(DEFAULT_MAX_IDLE_MS, now);
+        }
+
+        // Keep the guard through the checks and any refunds. On a miss only
+        // the first caller creates counters, even if several saw the miss.
+        let _config = match self.configs.get(key) {
+            Some(config) => config,
+            None => self
+                .configs
+                .entry(key.to_owned())
+                .or_insert_with(|| {
+                    self.reset_counters_at(key, &self.default_config, now);
+                    self.default_config.clone()
+                })
+                .downgrade(),
+        };
+        if let Some(last_seen) = self.last_seen.get(key) {
+            last_seen.fetch_max(now, Ordering::Relaxed);
         }
 
         // Check token bucket (for burst and per-second limits)
         if let Some(bucket) = self.token_buckets.get(key) {
-            if !bucket.try_consume(1) {
+            if !bucket.try_consume_at(now, 1) {
+                // Keep the previous 1 s hint for configs that never refill, and
+                // avoid returning 0 ms on rejection if another thread refunded a token.
+                let retry_after_ms = bucket
+                    .retry_after_ms_at(now, 1)
+                    .map(|ms| ms.max(1))
+                    .unwrap_or(1000);
                 return RateLimitResult {
                     allowed: false,
                     reason: "Rate limit exceeded (requests per second)".to_string(),
-                    retry_after_ms: Some(1000),
-                    remaining_requests: bucket.available_tokens(),
+                    retry_after_ms: Some(retry_after_ms),
+                    remaining_requests: bucket.available_tokens_at(now),
                 };
             }
         }
@@ -294,21 +371,21 @@ impl RateLimiter {
         // Check minute limit
         let mut minute_window = None;
         if let Some(minute_counter) = self.minute_counters.get(key) {
-            minute_window = minute_counter.try_increment();
+            minute_window = minute_counter.try_increment_at(now);
             if minute_window.is_none() {
                 self.refund_token(key);
                 return RateLimitResult {
                     allowed: false,
                     reason: "Rate limit exceeded (requests per minute)".to_string(),
-                    retry_after_ms: Some(60000),
-                    remaining_requests: minute_counter.get_remaining(),
+                    retry_after_ms: Some(minute_counter.retry_after_ms_at(now)),
+                    remaining_requests: minute_counter.get_remaining_at(now),
                 };
             }
         }
 
         // Check hour limit
         if let Some(hour_counter) = self.hour_counters.get(key) {
-            if hour_counter.try_increment().is_none() {
+            if hour_counter.try_increment_at(now).is_none() {
                 self.refund_token(key);
                 if let (Some(window), Some(minute_counter)) =
                     (minute_window, self.minute_counters.get(key))
@@ -318,8 +395,8 @@ impl RateLimiter {
                 return RateLimitResult {
                     allowed: false,
                     reason: "Rate limit exceeded (requests per hour)".to_string(),
-                    retry_after_ms: Some(3600000),
-                    remaining_requests: hour_counter.get_remaining(),
+                    retry_after_ms: Some(hour_counter.retry_after_ms_at(now)),
+                    remaining_requests: hour_counter.get_remaining_at(now),
                 };
             }
         }
@@ -328,7 +405,7 @@ impl RateLimiter {
             allowed: true,
             reason: "Request allowed".to_string(),
             retry_after_ms: None,
-            remaining_requests: self.get_remaining_requests(key),
+            remaining_requests: self.get_remaining_requests_at(key, now),
         }
     }
 
@@ -339,22 +416,26 @@ impl RateLimiter {
     }
 
     pub fn get_remaining_requests(&self, key: &str) -> u64 {
+        self.get_remaining_requests_at(key, current_time_ms())
+    }
+
+    fn get_remaining_requests_at(&self, key: &str, now: u64) -> u64 {
         let bucket_remaining = self
             .token_buckets
             .get(key)
-            .map(|b| b.available_tokens())
+            .map(|b| b.available_tokens_at(now))
             .unwrap_or(0);
 
         let minute_remaining = self
             .minute_counters
             .get(key)
-            .map(|c| c.get_remaining())
+            .map(|c| c.get_remaining_at(now))
             .unwrap_or(0);
 
         let hour_remaining = self
             .hour_counters
             .get(key)
-            .map(|c| c.get_remaining())
+            .map(|c| c.get_remaining_at(now))
             .unwrap_or(0);
 
         std::cmp::min(
@@ -390,6 +471,54 @@ impl RateLimiter {
 
         stats
     }
+
+    pub fn remove_key(&self, key: &str) -> bool {
+        self.remove_if_idle_at(key, 0, 0)
+    }
+
+    fn remove_if_idle_at(&self, key: &str, max_idle_ms: u64, now: u64) -> bool {
+        // remove_if holds the write lock while we recheck the timestamp and
+        // clear the counters. It removes the config last, before unlocking.
+        self.configs
+            .remove_if(key, |_, _| {
+                if max_idle_ms > 0 {
+                    let Some(ts) = self.last_seen.get(key) else {
+                        return false;
+                    };
+                    if now.saturating_sub(ts.load(Ordering::Relaxed)) <= max_idle_ms {
+                        return false;
+                    }
+                }
+                self.token_buckets.remove(key);
+                self.minute_counters.remove(key);
+                self.hour_counters.remove(key);
+                self.last_seen.remove(key);
+                true
+            })
+            .is_some()
+    }
+
+    pub fn cleanup_idle(&self, max_idle_ms: u64) -> usize {
+        self.cleanup_idle_at(max_idle_ms, current_time_ms())
+    }
+
+    fn cleanup_idle_at(&self, max_idle_ms: u64, now: u64) -> usize {
+        // Collect candidate keys first so we never mutate DashMaps while holding iter shard locks.
+        let stale_keys: Vec<String> = self
+            .last_seen
+            .iter()
+            .filter(|entry| {
+                let ts = entry.value().load(Ordering::Relaxed);
+                max_idle_ms == 0 || now.saturating_sub(ts) > max_idle_ms
+            })
+            .map(|entry| entry.key().clone())
+            .collect();
+
+        stale_keys
+            .iter()
+            .filter(|key| self.remove_if_idle_at(key, max_idle_ms, now))
+            .count()
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -419,6 +548,14 @@ pub fn get_remaining_requests(key: &str) -> u64 {
 
 pub fn get_rate_limit_stats() -> HashMap<String, serde_json::Value> {
     RATE_LIMITER.get_stats()
+}
+
+pub fn remove_rate_limit_key(key: &str) -> bool {
+    RATE_LIMITER.remove_key(key)
+}
+
+pub fn cleanup_idle_rate_limits(max_idle_ms: u64) -> usize {
+    RATE_LIMITER.cleanup_idle(max_idle_ms)
 }
 
 #[cfg(test)]
@@ -532,5 +669,267 @@ mod tests {
         assert!(bucket.try_consume(1));
         bucket.refund(3);
         assert_eq!(bucket.available_tokens(), 5);
+    }
+
+    #[test]
+    fn token_bucket_retry_after_tracks_partial_refill() {
+        // 4 tokens/s = 250 ms per token.
+        let bucket = empty_bucket(2, 4);
+        assert_eq!(bucket.retry_after_ms_at(0, 1), Some(250));
+        assert_eq!(bucket.retry_after_ms_at(100, 1), Some(150));
+        assert_eq!(bucket.retry_after_ms_at(249, 1), Some(1));
+        assert_eq!(bucket.retry_after_ms_at(250, 1), Some(0));
+
+        // Consuming at 300 ms keeps the 50 ms remainder, so the next token
+        // is ready 200 ms later rather than a full 250 ms.
+        assert!(bucket.try_consume_at(300, 1));
+        assert_eq!(bucket.retry_after_ms_at(300, 1), Some(200));
+        assert!(!bucket.try_consume_at(499, 1));
+        assert_eq!(bucket.retry_after_ms_at(499, 1), Some(1));
+        assert!(bucket.try_consume_at(500, 1));
+    }
+
+    #[test]
+    fn token_bucket_retry_after_rounds_up_and_handles_zero_refill() {
+        // 3 tokens/s: 333 ms yields 0 tokens, 334 ms yields 1 token.
+        let bucket = empty_bucket(2, 3);
+        assert_eq!(bucket.retry_after_ms_at(0, 1), Some(334));
+        assert!(!bucket.try_consume_at(333, 1));
+        assert_eq!(bucket.retry_after_ms_at(333, 1), Some(1));
+        assert!(bucket.try_consume_at(334, 1));
+
+        // Matches try_consume_at, which does not cap accumulated refill at capacity.
+        let multi = empty_bucket(2, 3);
+        assert_eq!(multi.retry_after_ms_at(0, 3), Some(1_000));
+        assert!(multi.try_consume_at(1_000, 3));
+
+        // Zero refill rate can never accumulate more tokens.
+        assert_eq!(empty_bucket(1, 0).retry_after_ms_at(0, 1), None);
+    }
+
+    #[test]
+    fn check_rate_limit_at_reports_token_bucket_retry_after() {
+        let limiter = RateLimiter::new();
+        limiter.set_config(
+            "key",
+            RateLimitConfig {
+                requests_per_second: 10,
+                requests_per_minute: 100,
+                requests_per_hour: 1_000,
+                burst_size: 1,
+            },
+        );
+        limiter
+            .token_buckets
+            .get("key")
+            .unwrap()
+            .last_refill
+            .store(1_000, Ordering::Relaxed);
+
+        assert!(limiter.check_rate_limit_at("key", 1_000).allowed);
+
+        let r1 = limiter.check_rate_limit_at("key", 1_000);
+        assert!(!r1.allowed);
+        assert_eq!(r1.retry_after_ms, Some(100));
+        assert!(r1.retry_after_ms.unwrap() <= 1_000);
+
+        let r2 = limiter.check_rate_limit_at("key", 1_065);
+        assert!(!r2.allowed);
+        assert_eq!(r2.retry_after_ms, Some(35));
+        assert!(r2.retry_after_ms.unwrap() < r1.retry_after_ms.unwrap());
+
+        assert!(limiter.check_rate_limit_at("key", 1_100).allowed);
+
+        // Zero refill rate keeps the existing 1 s fallback hint.
+        let static_limiter = limiter_with_zero_refill(0);
+        assert_eq!(
+            static_limiter
+                .check_rate_limit_at("key", 1_000)
+                .retry_after_ms,
+            Some(1_000)
+        );
+    }
+
+    fn limiter_with_zero_refill(burst_size: u64) -> RateLimiter {
+        let limiter = RateLimiter::new();
+        limiter.set_config(
+            "key",
+            RateLimitConfig {
+                requests_per_second: 0,
+                requests_per_minute: 100,
+                requests_per_hour: 1_000,
+                burst_size,
+            },
+        );
+        limiter
+    }
+
+    #[test]
+    fn check_rate_limit_at_reports_minute_retry_after() {
+        let limiter = limiter(2, 1_000);
+        // Fill window 1 (60_000..120_000).
+        assert!(limiter.check_rate_limit_at("key", 60_000).allowed);
+        assert!(limiter.check_rate_limit_at("key", 90_000).allowed);
+
+        // In window 2 (120_000..180_000), the retry hint counts down to 180_000.
+        let r1 = limiter.check_rate_limit_at("key", 120_000);
+        assert!(!r1.allowed);
+        assert_eq!(r1.retry_after_ms, Some(60_000));
+
+        let r2 = limiter.check_rate_limit_at("key", 150_000);
+        assert!(!r2.allowed);
+        assert_eq!(r2.retry_after_ms, Some(30_000));
+
+        let r3 = limiter.check_rate_limit_at("key", 179_999);
+        assert!(!r3.allowed);
+        assert_eq!(r3.retry_after_ms, Some(1));
+        assert!(r3.retry_after_ms.unwrap() < r2.retry_after_ms.unwrap());
+        assert!(r2.retry_after_ms.unwrap() < r1.retry_after_ms.unwrap());
+
+        assert!(limiter.check_rate_limit_at("key", 180_000).allowed);
+    }
+
+    #[test]
+    fn check_rate_limit_at_reports_hour_retry_after() {
+        let limiter = limiter(50, 2);
+        // Fill window 1 (3_600_000..7_200_000).
+        assert!(limiter.check_rate_limit_at("key", 3_600_000).allowed);
+        assert!(limiter.check_rate_limit_at("key", 5_000_000).allowed);
+
+        // In window 2 (7_200_000..10_800_000), the retry hint counts down to 10_800_000.
+        let r1 = limiter.check_rate_limit_at("key", 7_200_000);
+        assert!(!r1.allowed);
+        assert_eq!(r1.retry_after_ms, Some(3_600_000));
+
+        let r2 = limiter.check_rate_limit_at("key", 9_000_000);
+        assert!(!r2.allowed);
+        assert_eq!(r2.retry_after_ms, Some(1_800_000));
+
+        let r3 = limiter.check_rate_limit_at("key", 10_799_999);
+        assert!(!r3.allowed);
+        assert_eq!(r3.retry_after_ms, Some(1));
+        assert!(r3.retry_after_ms.unwrap() < r2.retry_after_ms.unwrap());
+        assert!(r2.retry_after_ms.unwrap() < r1.retry_after_ms.unwrap());
+
+        assert!(limiter.check_rate_limit_at("key", 10_800_000).allowed);
+    }
+
+    #[test]
+    fn sliding_window_handles_epoch_zero_without_underflow() {
+        let counter = SlidingWindowCounter::new(60_000, 1);
+        assert_eq!(counter.try_increment_at(0), Some(0));
+        assert_eq!(counter.try_increment_at(0), None);
+        assert_eq!(counter.retry_after_ms_at(0), 60_000);
+        assert_eq!(counter.retry_after_ms_at(59_999), 1);
+    }
+
+    #[test]
+    fn cleanup_idle_evicts_stale_keys_and_keeps_active_keys() {
+        let limiter = RateLimiter::new();
+        assert!(limiter.check_rate_limit_at("stale", 1_000).allowed);
+        assert!(limiter.check_rate_limit_at("boundary", 4_000).allowed);
+        assert!(limiter.check_rate_limit_at("active", 5_000).allowed);
+
+        // At t = 5_000 with max_idle_ms = 1_000:
+        // - "stale" idle = 4_000 > 1_000 -> evicted
+        // - "boundary" idle = 1_000 (not > 1_000) -> kept
+        // - "active" idle = 0 -> kept
+        assert_eq!(limiter.cleanup_idle_at(1_000, 5_000), 1);
+
+        assert!(!limiter.configs.contains_key("stale"));
+        assert!(!limiter.token_buckets.contains_key("stale"));
+        assert!(!limiter.minute_counters.contains_key("stale"));
+        assert!(!limiter.hour_counters.contains_key("stale"));
+        assert!(!limiter.last_seen.contains_key("stale"));
+
+        assert!(limiter.configs.contains_key("boundary"));
+        assert!(limiter.configs.contains_key("active"));
+    }
+
+    #[test]
+    fn cleanup_skips_a_key_refreshed_after_the_idle_scan() {
+        let limiter = RateLimiter::new();
+        assert!(limiter.check_rate_limit_at("key", 1_000).allowed);
+        // The scan at 5_000 picked this key, then a request refreshed it.
+        let refreshed = limiter.check_rate_limit_at("key", 5_001);
+        assert!(refreshed.allowed);
+        assert!(!limiter.remove_if_idle_at("key", 1_000, 5_000));
+        let remaining = limiter.get_remaining_requests_at("key", 5_001);
+        assert_eq!(remaining, refreshed.remaining_requests);
+    }
+
+    #[test]
+    fn concurrent_cleanup_never_bypasses_a_zero_capacity_bucket() {
+        let limiter = RateLimiter::with_default_config(RateLimitConfig {
+            requests_per_second: 0,
+            burst_size: 0,
+            ..RateLimitConfig::default()
+        });
+        // Both the old and the recreated bucket must reject every request.
+        // A check that skips the bucket during removal would incorrectly pass.
+        assert!(!limiter.check_rate_limit_at("key", 1_000).allowed);
+        let start = std::sync::Barrier::new(2);
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                start.wait();
+                for _ in 0..512 {
+                    limiter.cleanup_idle_at(0, 1_000);
+                }
+            });
+            start.wait();
+            for _ in 0..512 {
+                assert!(!limiter.check_rate_limit_at("key", 1_000).allowed);
+            }
+        });
+        assert!(!limiter.check_rate_limit_at("key", 1_000).allowed);
+    }
+
+    #[test]
+    fn remove_key_clears_all_state_and_returns_presence() {
+        let limiter = RateLimiter::new();
+        assert!(limiter.check_rate_limit_at("user-1", 1_000).allowed);
+        assert!(limiter.check_rate_limit_at("user-2", 1_000).allowed);
+
+        assert!(limiter.remove_key("user-1"));
+        assert!(!limiter.remove_key("user-1"));
+
+        let stats = limiter.get_stats();
+        assert!(!stats.contains_key("user-1"));
+        assert!(stats.contains_key("user-2"));
+        assert!(!limiter.last_seen.contains_key("user-1"));
+    }
+
+    #[test]
+    fn opportunistic_cleanup_evicts_idle_keys_every_interval() {
+        let limiter = RateLimiter::with_default_config(RateLimitConfig {
+            requests_per_second: 10_000,
+            requests_per_minute: 10_000,
+            requests_per_hour: 10_000,
+            burst_size: 10_000,
+        });
+        assert!(limiter.check_rate_limit_at("stale", 1_000).allowed);
+
+        let later = 1_000 + DEFAULT_MAX_IDLE_MS + 1;
+        // "stale" was check #1; checks #2..#1023 should not trigger cleanup yet.
+        for _ in 0..(AUTO_CLEANUP_INTERVAL - 2) {
+            assert!(limiter.check_rate_limit_at("active", later).allowed);
+        }
+        assert!(limiter.configs.contains_key("stale"));
+
+        // Check #1024 triggers opportunistic cleanup.
+        assert!(limiter.check_rate_limit_at("active", later).allowed);
+        assert!(!limiter.configs.contains_key("stale"));
+        assert!(limiter.configs.contains_key("active"));
+    }
+
+    #[test]
+    fn cleanup_idle_zero_threshold_evicts_same_timestamp_keys() {
+        let limiter = RateLimiter::new();
+        assert!(limiter.check_rate_limit_at("k1", 10_000).allowed);
+        assert!(limiter.check_rate_limit_at("k2", 10_000).allowed);
+
+        assert_eq!(limiter.cleanup_idle_at(0, 10_000), 2);
+        assert!(limiter.get_stats().is_empty());
+        assert!(limiter.last_seen.is_empty());
     }
 }

@@ -88,6 +88,8 @@ class FeatureFlagManager:
     def __init__(self) -> None:
         self._features: Dict[str, FeatureConfig] = {}
         self._error_counts: Dict[str, int] = {}
+        # State each feature had before errors disabled it, for reset_errors.
+        self._disabled_by_errors: Dict[str, FeatureState] = {}
         self._performance_metrics: Dict[str, float] = {}
         self._lock = threading.RLock()
         self.generation = 0
@@ -157,6 +159,7 @@ class FeatureFlagManager:
                 for name, feature in default_features.items()
             )
             self._features.update(default_features)
+            self._disabled_by_errors.clear()
             if changed:
                 self.generation += 1
 
@@ -177,6 +180,11 @@ class FeatureFlagManager:
             feature.state = state
             self.generation += 1
 
+    def _configure_state(self, feature: FeatureConfig, state: FeatureState) -> None:
+        # Call with _lock held. An explicit setting wins over a remembered state.
+        self._disabled_by_errors.pop(feature.name, None)
+        self._set_state(feature, state)
+
     def _load_env_overrides(self) -> None:
         """Load feature flag overrides from environment variables."""
 
@@ -188,7 +196,7 @@ class FeatureFlagManager:
         ):
             with self._lock:
                 for feature in self._features.values():
-                    self._set_state(feature, FeatureState.DISABLED)
+                    self._configure_state(feature, FeatureState.DISABLED)
             return
 
         # Individual feature overrides
@@ -223,7 +231,7 @@ class FeatureFlagManager:
 
                     with self._lock:
                         if feature_name in self._features:
-                            self._set_state(self._features[feature_name], state)
+                            self._configure_state(self._features[feature_name], state)
                             self._features[feature_name].rollout_percentage = percentage
 
                 except (ValueError, IndexError):
@@ -296,7 +304,7 @@ class FeatureFlagManager:
                         f"Skipping feature {feature_name!r} in {config_file}: {e}"
                     )
                     continue
-                self._set_state(feature, state)
+                self._configure_state(feature, state)
                 feature.rollout_percentage = percentage
                 feature.error_threshold = error_threshold
                 feature.performance_threshold_ms = performance_threshold
@@ -415,7 +423,9 @@ class FeatureFlagManager:
                     f"Disabling feature '{feature_name}' due to {self._error_counts[feature_name]} errors. "
                     f"Latest error: {error}"
                 )
-                self._set_state(feature, FeatureState.DISABLED)
+                if feature.state != FeatureState.DISABLED:
+                    self._disabled_by_errors[feature_name] = feature.state
+                    self._set_state(feature, FeatureState.DISABLED)
                 # Keep the error count to show history, don't reset it
 
     def record_performance(self, feature_name: str, duration_ms: float) -> None:
@@ -479,12 +489,22 @@ class FeatureFlagManager:
             }
 
     def reset_errors(self, feature_name: Optional[str] = None) -> None:
-        """Reset error counts for a specific feature or all features."""
+        """
+        Reset error counts for a specific feature or all features.
+
+        A feature that was disabled by its errors gets its earlier state back.
+        One disabled by configuration or by poor performance stays disabled.
+        """
         with self._lock:
-            if feature_name:
-                self._error_counts.pop(feature_name, None)
-            else:
-                self._error_counts.clear()
+            names = [feature_name] if feature_name else list(self._features)
+            for name in names:
+                self._error_counts.pop(name, None)
+                state = self._disabled_by_errors.pop(name, None)
+                if (
+                    state is not None
+                    and self._features[name].state == FeatureState.DISABLED
+                ):
+                    self._set_state(self._features[name], state)
 
 
 # Global instance
@@ -512,5 +532,5 @@ def get_status() -> Dict[str, Any]:
 
 
 def reset_errors(feature_name: Optional[str] = None) -> None:
-    """Reset error counts."""
+    """Reset error counts and re-enable features that errors disabled."""
     _feature_manager.reset_errors(feature_name)

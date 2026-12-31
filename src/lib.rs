@@ -172,7 +172,7 @@ impl SimpleRateLimiter {
         };
         // Each instance owns its limiter, so creating another instance
         // neither changes these limits nor resets this instance's counters.
-        let limiter = rate_limiter::RateLimiter::new();
+        let limiter = rate_limiter::RateLimiter::with_default_config(config.clone());
         let default_key = "default".to_string();
         limiter.set_config(&default_key, config);
         Self {
@@ -215,6 +215,19 @@ impl SimpleRateLimiter {
     fn get_stats(&self, py: Python) -> PyResult<Py<PyAny>> {
         let stats = self.limiter.get_stats();
         convert_hashmap_to_pydict(py, stats)
+    }
+
+    /// Remove a single key and its rate-limit state
+    #[pyo3(signature = (key=None))]
+    fn remove_key(&self, key: Option<&str>) -> bool {
+        let key = key.unwrap_or(&self.default_key);
+        self.limiter.remove_key(key)
+    }
+
+    /// Remove keys that have been idle longer than max_idle_ms
+    #[pyo3(signature = (max_idle_ms=3_600_000))]
+    fn cleanup_idle(&self, max_idle_ms: u64) -> usize {
+        self.limiter.cleanup_idle(max_idle_ms)
     }
 }
 
@@ -491,6 +504,19 @@ fn get_rate_limit_stats(py: Python) -> PyResult<Py<PyAny>> {
     convert_hashmap_to_pydict(py, stats)
 }
 
+/// Remove a single key from the global rate limiter
+#[pyfunction]
+fn remove_rate_limit_key(key: String) -> bool {
+    rate_limiter::remove_rate_limit_key(&key)
+}
+
+/// Remove idle keys from the global rate limiter
+#[pyfunction]
+#[pyo3(signature = (max_idle_ms=3_600_000))]
+fn cleanup_idle_rate_limits(max_idle_ms: u64) -> usize {
+    rate_limiter::cleanup_idle_rate_limits(max_idle_ms)
+}
+
 // ============================================================
 // Connection Pool Functions (exposed to Python)
 // ============================================================
@@ -606,6 +632,8 @@ fn _rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
     // Rate limiter functions
     m.add_function(wrap_pyfunction!(check_rate_limit, m)?)?;
     m.add_function(wrap_pyfunction!(get_rate_limit_stats, m)?)?;
+    m.add_function(wrap_pyfunction!(remove_rate_limit_key, m)?)?;
+    m.add_function(wrap_pyfunction!(cleanup_idle_rate_limits, m)?)?;
 
     // Connection pool functions
     m.add_function(wrap_pyfunction!(get_connection, m)?)?;

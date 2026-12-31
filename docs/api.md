@@ -80,7 +80,7 @@ status = fast_litellm.get_feature_status()
 
 ### `reset_errors(feature_name=None)`
 
-Reset error counts for features (errors can trigger automatic feature disabling).
+Reset error counts for features, and re-enable features that errors disabled. A feature disabled by configuration or by poor performance stays disabled.
 
 ```python
 fast_litellm.reset_errors("rust_routing")  # Reset specific feature
@@ -200,7 +200,10 @@ limits = counter.get_model_limits("gpt-4")
 
 ### SimpleRateLimiter
 
-Rate limiting with token bucket and sliding window algorithms.
+Each named key has its own token bucket and sliding window counters. It uses
+the limits you set on the instance, just like the default key. At 60 requests
+per minute, each key starts with a burst of 6. Removing a key clears its
+counters. Its next request starts a fresh bucket with the same instance limits.
 
 ```python
 from fast_litellm import _rust
@@ -224,6 +227,12 @@ remaining = limiter.get_remaining("user_123")
 
 # Get statistics
 stats = limiter.get_stats()
+
+# Remove a specific key
+removed = limiter.remove_key("user_123")
+
+# Evict keys idle longer than max_idle_ms (default: 3600000 ms / 1 hour)
+evicted_count = limiter.cleanup_idle(max_idle_ms=3_600_000)
 ```
 
 ### SimpleConnectionPool
@@ -257,6 +266,9 @@ stats = pool.get_stats()
 ### AdvancedRouter
 
 Router with multiple strategies (simple_shuffle, least_busy, latency_based, cost_based).
+This is a standalone Fast LiteLLM API. It does not replace LiteLLM's `Router`;
+LiteLLM routing depends on alias resolution and weighted-selection behavior that
+this API does not currently implement.
 
 ```python
 from fast_litellm import _rust
@@ -285,6 +297,8 @@ import fast_litellm
 # Rate limiting
 result = fast_litellm.check_rate_limit("user_key")
 stats = fast_litellm.get_rate_limit_stats()
+removed = fast_litellm.remove_rate_limit_key("user_key")
+evicted = fast_litellm.cleanup_idle_rate_limits(max_idle_ms=3_600_000)
 
 # Connection pool
 conn_id = fast_litellm.get_connection("https://api.openai.com")
@@ -352,13 +366,14 @@ else:
 
 Configure behavior via environment variables:
 
+`FAST_LITELLM_RUST_ROUTING` remains accepted and reflected by feature status,
+but has no effect on LiteLLM routing and does not patch LiteLLM's Router. Use
+`AdvancedRouter` directly for its standalone Rust routing API.
+
 ```bash
 # Disable specific features
 export FAST_LITELLM_RUST_ROUTING=false
 export FAST_LITELLM_RUST_TOKEN_COUNTING=false
-
-# Enable canary rollout (10% of traffic)
-export FAST_LITELLM_RUST_ROUTING=canary:10
 
 # Custom configuration file
 export FAST_LITELLM_FEATURE_CONFIG=/path/to/config.json
