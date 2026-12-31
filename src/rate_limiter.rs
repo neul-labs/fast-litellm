@@ -222,9 +222,9 @@ impl SlidingWindowCounter {
     /// Requests counted over the `window_size_ms` interval that ends at `now`.
     ///
     /// The previous window is weighted by how much of it still overlaps that
-    /// interval: a full previous window counts in full at the start of the
-    /// current one and not at all at its end, which is the usual sliding-window
-    /// approximation.
+    /// interval and rounded up, so the limiter errs on the side of rejecting: a
+    /// full previous window counts in full at the start of the current one and
+    /// nothing at its end.
     fn get_current_count(&self, now: u64) -> u64 {
         let current_window = now / self.window_size_ms;
         let elapsed = now % self.window_size_ms;
@@ -234,8 +234,8 @@ impl SlidingWindowCounter {
             .checked_sub(1)
             .map(|window| {
                 let overlap = self.window_size_ms - elapsed;
-                u128::from(self.window_count(window)) * u128::from(overlap)
-                    / u128::from(self.window_size_ms)
+                (u128::from(self.window_count(window)) * u128::from(overlap))
+                    .div_ceil(u128::from(self.window_size_ms))
             })
             .unwrap_or(0);
 
@@ -800,9 +800,10 @@ mod tests {
         assert!(!r3.allowed);
         assert_eq!(r3.retry_after_ms, Some(60_000));
 
-        // One millisecond in, the previous window's weight is 59_999/60_000, so
-        // its 2 requests contribute floor(2 * 59_999 / 60_000) = 1 and one fits.
-        assert!(limiter.check_rate_limit_at("key", 120_001).allowed);
+        // Rounded up, the previous window keeps both requests counted until
+        // half-way through the window: 2 * 30_000 / 60_000 = 1 there.
+        assert!(!limiter.check_rate_limit_at("key", 149_999).allowed);
+        assert!(limiter.check_rate_limit_at("key", 150_000).allowed);
     }
 
     #[test]
@@ -827,12 +828,15 @@ mod tests {
         assert!(r3.retry_after_ms.unwrap() < r2.retry_after_ms.unwrap());
         assert!(r2.retry_after_ms.unwrap() < r1.retry_after_ms.unwrap());
 
-        // Right at 7_200_000 the previous window still counts in full.
+        // Right at 7_200_000 the previous window still counts in full, and
+        // rounded up both requests count until half-way through the window:
+        // 2 * 1_800_000 / 3_600_000 = 1 there.
         let r4 = limiter.check_rate_limit_at("key", 7_200_000);
         assert!(!r4.allowed);
         assert_eq!(r4.retry_after_ms, Some(3_600_000));
 
-        assert!(limiter.check_rate_limit_at("key", 7_200_001).allowed);
+        assert!(!limiter.check_rate_limit_at("key", 8_999_999).allowed);
+        assert!(limiter.check_rate_limit_at("key", 9_000_000).allowed);
     }
 
     #[test]
@@ -852,8 +856,11 @@ mod tests {
         for _ in 0..10 {
             assert!(counter.try_increment_at(59_000).is_some());
         }
-        // At the very start of the next window the previous one still counts in full.
+        // At the very start of the next window the previous one still counts in
+        // full, and rounding the weight up rejects 1 ms later as well: the
+        // 60 s interval ending at 60_001 still holds 10 requests.
         assert_eq!(counter.try_increment_at(60_000), None);
+        assert_eq!(counter.try_increment_at(60_001), None);
         // 90% into the next window only a tenth of the previous count remains.
         assert_eq!(counter.get_remaining_at(114_000), 9);
         assert!(counter.try_increment_at(114_000).is_some());
