@@ -7,6 +7,7 @@ import multiprocessing
 import random
 import subprocess
 import sys
+import threading
 
 import pytest
 
@@ -203,6 +204,33 @@ def _record_in_worker(monitor):
 def test_forked_worker_starts_one_cleanup_thread(monitor, parent_active):
     if parent_active:
         monitor.record_metric("parent", "op", 1.0)
+    _check_forked_worker(monitor)
+
+
+@pytest.mark.skipif(
+    "fork" not in multiprocessing.get_all_start_methods(), reason="requires fork"
+)
+def test_fork_while_another_thread_holds_monitor_lock(monitor):
+    locked = threading.Event()
+    release = threading.Event()
+
+    def hold_lock():
+        with monitor._lock:
+            locked.set()
+            release.wait(timeout=20)
+
+    helper = threading.Thread(target=hold_lock, daemon=True)
+    helper.start()
+    try:
+        assert locked.wait(timeout=5)
+        _check_forked_worker(monitor)
+    finally:
+        release.set()
+        helper.join(timeout=5)
+    assert not helper.is_alive()
+
+
+def _check_forked_worker(monitor):
     worker = multiprocessing.get_context("fork").Process(
         target=_record_in_worker, args=(monitor,)
     )
@@ -213,4 +241,4 @@ def test_forked_worker_starts_one_cleanup_thread(monitor, parent_active):
     finally:
         if worker.is_alive():
             worker.kill()
-            worker.join()
+            worker.join(timeout=5)

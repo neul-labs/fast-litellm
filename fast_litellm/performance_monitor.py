@@ -10,6 +10,7 @@ import logging
 import os
 import statistics
 import threading
+import weakref
 from collections import defaultdict, deque
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
@@ -101,7 +102,7 @@ class PerformanceMonitor:
         self._shutdown = threading.Event()
 
         self._cleanup_thread: Optional[threading.Thread] = None
-        self._thread_pid: Optional[int] = None
+        _monitors.add(self)
 
         # Default alerts
         self._setup_default_alerts()
@@ -180,13 +181,10 @@ class PerformanceMonitor:
         )
 
         with self._lock:
-            # A preloaded worker inherits the monitor, but not the parent's thread.
-            pid = os.getpid()
-            if self._thread_pid != pid and not self._shutdown.is_set():
+            if self._cleanup_thread is None and not self._shutdown.is_set():
                 thread = threading.Thread(target=self._cleanup_old_metrics, daemon=True)
                 thread.start()
                 self._cleanup_thread = thread
-                self._thread_pid = pid
 
             self._metrics[component].append(metric)
             self._update_component_stats(component)
@@ -593,6 +591,25 @@ class PerformanceMonitor:
                 self._metrics.clear()
                 self._component_stats.clear()
                 self._alert_history.clear()
+
+
+# Register one hook without keeping short-lived monitors alive.
+_monitors: weakref.WeakSet[PerformanceMonitor] = weakref.WeakSet()
+
+
+def _reset_monitors_after_fork():
+    # Threads that owned these locks in the parent no longer exist in the child.
+    for monitor in _monitors:
+        monitor._lock = threading.RLock()
+        stopped = monitor._shutdown.is_set()
+        monitor._shutdown = threading.Event()
+        if stopped:
+            monitor._shutdown.set()
+        monitor._cleanup_thread = None
+
+
+if hasattr(os, "register_at_fork"):
+    os.register_at_fork(after_in_child=_reset_monitors_after_fork)
 
 
 # Global performance monitor instance
