@@ -100,11 +100,8 @@ class PerformanceMonitor:
         # Shutdown flag for cleanup thread
         self._shutdown = threading.Event()
 
-        # Background cleanup thread
-        self._cleanup_thread = threading.Thread(
-            target=self._cleanup_old_metrics, daemon=True
-        )
-        self._cleanup_thread.start()
+        self._cleanup_thread: Optional[threading.Thread] = None
+        self._thread_pid: Optional[int] = None
 
         # Default alerts
         self._setup_default_alerts()
@@ -183,6 +180,14 @@ class PerformanceMonitor:
         )
 
         with self._lock:
+            # A preloaded worker inherits the monitor, but not the parent's thread.
+            pid = os.getpid()
+            if self._thread_pid != pid and not self._shutdown.is_set():
+                thread = threading.Thread(target=self._cleanup_old_metrics, daemon=True)
+                thread.start()
+                self._cleanup_thread = thread
+                self._thread_pid = pid
+
             self._metrics[component].append(metric)
             self._update_component_stats(component)
 
@@ -342,9 +347,11 @@ class PerformanceMonitor:
 
     def shutdown(self):
         """Shutdown the performance monitor and cleanup threads."""
-        self._shutdown.set()
-        if self._cleanup_thread.is_alive():
-            self._cleanup_thread.join(timeout=5.0)
+        with self._lock:
+            self._shutdown.set()
+            thread = self._cleanup_thread
+        if thread is not None and thread.is_alive():
+            thread.join(timeout=5.0)
 
     def get_component_stats(self, component: str) -> Optional[ComponentStats]:
         """Get statistics for a specific component."""

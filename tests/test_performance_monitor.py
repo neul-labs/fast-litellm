@@ -3,7 +3,10 @@
 import csv
 import io
 import json
+import multiprocessing
 import random
+import subprocess
+import sys
 
 import pytest
 
@@ -151,8 +154,63 @@ def test_reset_all_components(monitor):
     assert json.loads(monitor.export_metrics())["component_stats"] == {}
 
 
-def test_shutdown_stops_the_cleanup_thread():
-    monitor = PerformanceMonitor(enable_alerts=False)
-    assert monitor._cleanup_thread.is_alive()
+def test_import_starts_no_cleanup_thread():
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import threading; before = threading.active_count(); "
+            "import fast_litellm; from fast_litellm import performance_monitor; "
+            "assert threading.active_count() == before",
+        ],
+        check=True,
+        timeout=60,
+    )
+
+
+def test_shutdown_before_first_metric(monitor):
+    assert monitor._cleanup_thread is None
     monitor.shutdown()
-    assert not monitor._cleanup_thread.is_alive()
+    assert monitor._cleanup_thread is None
+
+
+def test_shutdown_stops_the_cleanup_thread(monitor):
+    monitor.record_metric("worker", "op", 1.0)
+    thread = monitor._cleanup_thread
+    assert thread.is_alive()
+    monitor.shutdown()
+    assert not thread.is_alive()
+
+
+def _record_in_worker(monitor):
+    inherited = monitor._cleanup_thread
+    try:
+        monitor.record_metric("worker", "op", 1.0)
+        thread = monitor._cleanup_thread
+        assert thread is not inherited
+        assert thread.is_alive()
+        monitor.record_metric("worker", "op", 2.0)
+        assert monitor._cleanup_thread is thread
+        assert thread.is_alive()
+    finally:
+        monitor.shutdown()
+
+
+@pytest.mark.skipif(
+    "fork" not in multiprocessing.get_all_start_methods(), reason="requires fork"
+)
+@pytest.mark.parametrize("parent_active", [False, True])
+def test_forked_worker_starts_one_cleanup_thread(monitor, parent_active):
+    if parent_active:
+        monitor.record_metric("parent", "op", 1.0)
+    worker = multiprocessing.get_context("fork").Process(
+        target=_record_in_worker, args=(monitor,)
+    )
+    worker.start()
+    try:
+        worker.join(timeout=10)
+        assert worker.exitcode == 0
+    finally:
+        if worker.is_alive():
+            worker.kill()
+            worker.join()
