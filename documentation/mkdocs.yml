@@ -76,6 +76,7 @@ nav:
     - Performance Tuning: guides/performance.md
     - Monitoring: guides/monitoring.md
     - Proxy Integration: guides/proxy-integration.md
+    - LangChain: guides/langchain.md
     - Troubleshooting: guides/troubleshooting.md
   - API Reference: api/reference.md
   - Benchmarks: benchmarks.md
