@@ -234,30 +234,16 @@ print(f"Denied: {stats.get('denied_count', 0)}")
 
 ## How It Works
 
-The Rust implementation uses atomic operations for thread-safe rate limiting:
+Each key has a token bucket for bursts and separate counters for minute and hour
+limits. Each counter combines usage in the current and previous windows.
 
-1. **Token Bucket** - Tokens are added at a fixed rate, consumed per request
-2. **Sliding Window** - Tracks requests in rolling time windows
-3. **Atomic Counters** - Thread-safe without locks
+Concurrent callers share a read lock on the counter while they atomically
+check and increment the current count. If two callers compete for the last
+slot, only one can claim it. Rolling the window forward or refunding a request
+requires a write lock on that counter.
 
-```rust
-// Simplified implementation
-use std::sync::atomic::{AtomicU64, Ordering};
-
-struct RateLimiter {
-    tokens: AtomicU64,
-    last_refill: AtomicU64,
-}
-
-impl RateLimiter {
-    fn check(&self) -> bool {
-        // Atomic decrement if tokens available
-        self.tokens.fetch_sub(1, Ordering::SeqCst) > 0
-    }
-}
-```
-
-This provides lock-free rate limiting that scales with concurrent requests.
+If the hour limit rejects a request, the limiter returns its burst token and
+refunds the minute slot in the window where it was counted.
 
 ## Next Steps
 

@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - `reset_errors()` re-enables a feature that was disabled by its errors, with the state it had before. Features disabled by configuration or by poor performance stay disabled ([#85](https://github.com/neul-labs/fast-litellm/issues/85)).
+- Concurrent requests for the same key can no longer claim the same remaining slot in a minute or hour window ([#97](https://github.com/neul-labs/fast-litellm/issues/97)).
 - Fixed request-ID rollout checks without a configured rollout secret raising an exception (#120).
 - Existing sync and async performance wrappers now honor feature state changes, including automatic rollback and temporary disables (#100).
 - `litellm.token_counter` is no longer replaced, even with `FAST_LITELLM_RUST_TOKEN_COUNTING=true`. The Rust replacement returned different counts from LiteLLM for messages, tools, images, long texts and `litellm.disable_token_counter` ([#56](https://github.com/neul-labs/fast-litellm/issues/56)). The flag now only logs a warning; count plain text with `fast_litellm.SimpleTokenCounter` directly.
