@@ -2,6 +2,8 @@
 Test LiteLLM integration and optional Rust code paths.
 """
 
+import csv
+import io
 import os
 import sys
 
@@ -136,6 +138,17 @@ class TestPerformanceMonitoring:
 
         # Stats should be a dict (even if empty)
         assert isinstance(updated_stats, dict)
+
+    def test_export_csv_preserves_component_names(self):
+        from fast_litellm._rust import export_performance_data, record_performance
+
+        names = {"a,b", 'say "hi"', '"quoted"', "a\rb", "a\nb", "a\r\nb"}
+        for name in names:
+            record_performance(name, "count", 1.0)
+
+        data = export_performance_data(format="csv")
+        rows = csv.DictReader(io.StringIO(data, newline=""), strict=True)
+        assert names <= {row["component"] for row in rows}
 
     def test_compare_implementations(self):
         """Test implementation comparison"""

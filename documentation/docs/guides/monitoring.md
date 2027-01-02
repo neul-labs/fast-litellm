@@ -176,12 +176,15 @@ with open('metrics.json', 'w') as f:
 
 ### CSV Export
 
+Component names containing commas, double quotes or line breaks are quoted.
+Open the file with `newline=''` to preserve line breaks inside names.
+
 ```python
 import fast_litellm
 
 csv_data = fast_litellm.export_performance_data(format="csv")
 
-with open('metrics.csv', 'w') as f:
+with open('metrics.csv', 'w', newline='') as f:
     f.write(csv_data)
 ```
 
