@@ -10,6 +10,7 @@ import logging
 import os
 import statistics
 import threading
+import weakref
 from collections import defaultdict, deque
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
@@ -18,6 +19,7 @@ from typing import Any, Dict, List, Optional
 from .feature_flags import get_env
 
 logger = logging.getLogger(__name__)
+_CLEANUP_THREAD_NAME = "fast-litellm-monitor-cleanup"
 
 
 @dataclass
@@ -100,11 +102,8 @@ class PerformanceMonitor:
         # Shutdown flag for cleanup thread
         self._shutdown = threading.Event()
 
-        # Background cleanup thread
-        self._cleanup_thread = threading.Thread(
-            target=self._cleanup_old_metrics, daemon=True
-        )
-        self._cleanup_thread.start()
+        self._cleanup_thread: Optional[threading.Thread] = None
+        _monitors.add(self)
 
         # Default alerts
         self._setup_default_alerts()
@@ -183,6 +182,15 @@ class PerformanceMonitor:
         )
 
         with self._lock:
+            if self._cleanup_thread is None and not self._shutdown.is_set():
+                thread = threading.Thread(
+                    target=self._cleanup_old_metrics,
+                    name=_CLEANUP_THREAD_NAME,
+                    daemon=True,
+                )
+                thread.start()
+                self._cleanup_thread = thread
+
             self._metrics[component].append(metric)
             self._update_component_stats(component)
 
@@ -342,9 +350,11 @@ class PerformanceMonitor:
 
     def shutdown(self):
         """Shutdown the performance monitor and cleanup threads."""
-        self._shutdown.set()
-        if self._cleanup_thread.is_alive():
-            self._cleanup_thread.join(timeout=5.0)
+        with self._lock:
+            self._shutdown.set()
+            thread = self._cleanup_thread
+        if thread is not None and thread.is_alive():
+            thread.join(timeout=5.0)
 
     def get_component_stats(self, component: str) -> Optional[ComponentStats]:
         """Get statistics for a specific component."""
@@ -586,6 +596,25 @@ class PerformanceMonitor:
                 self._metrics.clear()
                 self._component_stats.clear()
                 self._alert_history.clear()
+
+
+# Register one hook without keeping short-lived monitors alive.
+_monitors: weakref.WeakSet[PerformanceMonitor] = weakref.WeakSet()
+
+
+def _reset_monitors_after_fork():
+    # Threads that owned these locks in the parent no longer exist in the child.
+    for monitor in _monitors:
+        monitor._lock = threading.RLock()
+        stopped = monitor._shutdown.is_set()
+        monitor._shutdown = threading.Event()
+        if stopped:
+            monitor._shutdown.set()
+        monitor._cleanup_thread = None
+
+
+if hasattr(os, "register_at_fork"):
+    os.register_at_fork(after_in_child=_reset_monitors_after_fork)
 
 
 # Global performance monitor instance
