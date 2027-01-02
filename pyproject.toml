@@ -125,9 +125,6 @@ ignore_missing_imports = true
 [[tool.mypy.overrides]]
 module = [
     "fast_litellm._rust",
-    "fast_litellm.rust_extensions.*",
-    "fast_litellm.archive.*",
-    "fast_litellm.diagnostics",
     "fast_litellm.performance_monitor",
     "fast_litellm.enhanced_monkeypatch",
 ]
