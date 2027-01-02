@@ -19,6 +19,7 @@ from typing import Any, Dict, List, Optional
 from .feature_flags import get_env
 
 logger = logging.getLogger(__name__)
+_CLEANUP_THREAD_NAME = "fast-litellm-monitor-cleanup"
 
 
 @dataclass
@@ -182,7 +183,11 @@ class PerformanceMonitor:
 
         with self._lock:
             if self._cleanup_thread is None and not self._shutdown.is_set():
-                thread = threading.Thread(target=self._cleanup_old_metrics, daemon=True)
+                thread = threading.Thread(
+                    target=self._cleanup_old_metrics,
+                    name=_CLEANUP_THREAD_NAME,
+                    daemon=True,
+                )
                 thread.start()
                 self._cleanup_thread = thread
 

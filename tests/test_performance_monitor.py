@@ -160,9 +160,14 @@ def test_import_starts_no_cleanup_thread():
         [
             sys.executable,
             "-c",
-            "import threading; before = threading.active_count(); "
+            "import threading; "
             "import fast_litellm; from fast_litellm import performance_monitor; "
-            "assert threading.active_count() == before",
+            "assert performance_monitor._performance_monitor._cleanup_thread is None; "
+            "assert all("
+            "m._cleanup_thread is None for m in performance_monitor._monitors); "
+            "assert not any("
+            "t.name == performance_monitor._CLEANUP_THREAD_NAME "
+            "for t in threading.enumerate())",
         ],
         check=True,
         timeout=60,
@@ -179,6 +184,7 @@ def test_shutdown_stops_the_cleanup_thread(monitor):
     monitor.record_metric("worker", "op", 1.0)
     thread = monitor._cleanup_thread
     assert thread.is_alive()
+    assert thread.name == "fast-litellm-monitor-cleanup"
     monitor.shutdown()
     assert not thread.is_alive()
 
