@@ -101,6 +101,14 @@ print(f"Speedup: {comparison.get('speedup', 'N/A')}x")
 
 ## Feature Status Monitoring
 
+### Latency-based rollback
+
+The Python feature flag manager tracks latency separately for each feature.
+It first checks the mean of 20 recorded durations, then gives each new duration
+10% of the weight in the moving average. If fallback is enabled and the average
+exceeds `performance_threshold_ms`, the manager disables the feature.
+Re-enabling it starts a fresh set of 20 samples.
+
 ### Check Feature Status
 
 ```python

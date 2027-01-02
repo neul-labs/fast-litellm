@@ -13,6 +13,7 @@ import os
 import threading
 from dataclasses import dataclass, field
 from enum import Enum
+from math import isfinite
 from typing import Any, Dict, Optional, Set
 
 logger = logging.getLogger(__name__)
@@ -20,6 +21,7 @@ logger = logging.getLogger(__name__)
 ENV_PREFIX = "FAST_LITELLM_"
 LEGACY_ENV_PREFIX = "LITELLM_RUST_"
 _warned_legacy_env: Set[str] = set()
+_MIN_PERFORMANCE_SAMPLES = 20
 
 
 def get_env(name: str, legacy_name: Optional[str] = None) -> Optional[str]:
@@ -91,6 +93,9 @@ class FeatureFlagManager:
         # State each feature had before errors disabled it, for reset_errors.
         self._disabled_by_errors: Dict[str, FeatureState] = {}
         self._performance_metrics: Dict[str, float] = {}
+        # The list length counts samples until the minimum. An average
+        # without a list means the feature has finished warming up.
+        self._performance_warmup: Dict[str, list[float]] = {}
         self._lock = threading.RLock()
         self.generation = 0
         self._load_config()
@@ -437,31 +442,61 @@ class FeatureFlagManager:
             duration_ms: Duration in milliseconds
         """
         with self._lock:
-            if feature_name not in self._features:
+            feature = self._features.get(feature_name)
+            if feature is None:
                 return
 
-            feature = self._features[feature_name]
-
-            # Update rolling average
-            if feature_name in self._performance_metrics:
-                # Simple exponential moving average
-                self._performance_metrics[feature_name] = (
-                    0.9 * self._performance_metrics[feature_name] + 0.1 * duration_ms
-                )
+            previous = self._performance_metrics.get(feature_name)
+            warmup = self._performance_warmup.get(feature_name)
+            if previous is not None and warmup is None:
+                average = previous + 0.1 * (duration_ms - previous)
             else:
-                self._performance_metrics[feature_name] = duration_ms
+                if type(duration_ms) is not float:
+                    if isinstance(duration_ms, (str, bytes, bytearray)):
+                        raise TypeError("duration_ms must be a number")
+                    duration_ms = float(duration_ms)
+                if warmup is None:
+                    warmup = []
+                    self._performance_warmup[feature_name] = warmup
+                elif not warmup and feature.state == FeatureState.DISABLED:
+                    # Ignore late completions after a performance rollback.
+                    return
+                warmup.append(duration_ms)
+                if len(warmup) < _MIN_PERFORMANCE_SAMPLES:
+                    return
+                average = self._average_performance(feature_name)
+                del self._performance_warmup[feature_name]
+            self._performance_metrics[feature_name] = average
 
-            # Check if performance is too slow
             if (
-                duration_ms > feature.performance_threshold_ms
+                average > feature.performance_threshold_ms
                 and feature.fallback_on_error
                 and feature.state != FeatureState.DISABLED
             ):
                 logger.warning(
                     f"Disabling feature '{feature_name}' due to poor performance: "
-                    f"{duration_ms:.2f}ms > {feature.performance_threshold_ms}ms threshold"
+                    f"average {average:.2f}ms > {feature.performance_threshold_ms}ms threshold"
                 )
                 self._set_state(feature, FeatureState.DISABLED)
+                # An empty list resets the count while keeping the last
+                # average visible until the first sample after re-enabling.
+                self._performance_warmup[feature_name] = []
+
+    def _average_performance(self, feature_name: str) -> float:
+        samples = self._performance_warmup.get(feature_name)
+        if not samples:
+            return self._performance_metrics.get(feature_name, 0.0)
+
+        # Float denominators are powers of two. Use the largest as a common
+        # denominator so the sum cannot overflow and only the mean is rounded.
+        try:
+            ratios = [sample.as_integer_ratio() for sample in samples]
+        except (OverflowError, ValueError):
+            # Only infinities and NaNs contribute to a non-finite mean.
+            return sum(x for x in samples if isinstance(x, float) and not isfinite(x))
+        scale = max(d for _, d in ratios)
+        total = sum(n * (scale // d) for n, d in ratios)
+        return total / (scale * len(samples))
 
     def get_status(self) -> Dict[str, Any]:
         """Get the current status of all feature flags."""
@@ -472,7 +507,7 @@ class FeatureFlagManager:
                         "state": feature.state.value,
                         "rollout_percentage": feature.rollout_percentage,
                         "error_count": self._error_counts.get(name, 0),
-                        "avg_performance_ms": self._performance_metrics.get(name, 0.0),
+                        "avg_performance_ms": self._average_performance(name),
                         "dependencies": list(feature.dependencies),
                     }
                     for name, feature in self._features.items()
