@@ -4,6 +4,7 @@
 //! functionality including routing, token counting, rate limiting, and
 //! connection pooling.
 
+use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList};
 use pyo3::IntoPyObjectExt;
@@ -259,20 +260,36 @@ impl SimpleConnectionPool {
     }
 }
 
-/// Advanced router with multiple routing strategies
+/// Router that picks among the deployments of a model by strategy.
+///
+/// `least_busy`, `latency_based` and `cost_based` choose from the metrics reported through
+/// `update_metrics`, `increment_active` and `decrement_active`, keyed by `model_info.id`.
 #[pyclass]
 pub struct AdvancedRouter {
-    strategy: String,
+    router: core::AdvancedRouter,
+}
+
+/// The `model_info.id` of a deployment, if it has one.
+fn deployment_id(deployment: &Bound<'_, PyDict>) -> Option<String> {
+    let model_info = deployment.get_item("model_info").ok()??;
+    let id = model_info.cast::<PyDict>().ok()?.get_item("id").ok()??;
+    id.extract().ok()
 }
 
 #[pymethods]
 impl AdvancedRouter {
     #[new]
     #[pyo3(signature = (strategy="simple_shuffle"))]
-    fn new(strategy: &str) -> Self {
-        Self {
-            strategy: strategy.to_string(),
-        }
+    fn new(strategy: &str) -> PyResult<Self> {
+        let strategy = core::Strategy::parse(strategy).ok_or_else(|| {
+            PyValueError::new_err(format!(
+                "unknown routing strategy {strategy:?}, expected one of: {}",
+                core::Strategy::NAMES.join(", ")
+            ))
+        })?;
+        Ok(Self {
+            router: core::AdvancedRouter::new(strategy),
+        })
     }
 
     /// Get an available deployment for a model
@@ -286,12 +303,23 @@ impl AdvancedRouter {
     ) -> PyResult<Option<Py<PyAny>>> {
         let blocked = blocked_models.unwrap_or_default();
         let mut available: Vec<Py<PyAny>> = Vec::new();
+        let mut ids: Vec<String> = Vec::new();
 
         for item in model_list.iter() {
             if let Ok(dict) = item.cast_bound::<PyDict>(py) {
                 if let Ok(Some(name)) = dict.get_item("model_name") {
                     if let Ok(name_str) = name.extract::<String>() {
                         if name_str == model && !blocked.contains(&name_str) {
+                            let id = deployment_id(dict);
+                            let strategy = self.router.strategy();
+                            if id.is_none() && strategy != core::Strategy::SimpleShuffle {
+                                return Err(PyValueError::new_err(format!(
+                                    "strategy {:?} needs a string model_info.id on every \
+                                     deployment of {model:?}",
+                                    strategy.name()
+                                )));
+                            }
+                            ids.push(id.unwrap_or_default());
                             available.push(item.clone_ref(py));
                         }
                     }
@@ -299,18 +327,50 @@ impl AdvancedRouter {
             }
         }
 
-        if !available.is_empty() {
-            let index = random_index(available.len());
-            return Ok(Some(available[index].clone_ref(py)));
-        }
-
         // No matching model found - return None instead of silently using wrong model
-        Ok(None)
+        Ok(self
+            .router
+            .select(&ids)
+            .map(|index| available[index].clone_ref(py)))
+    }
+
+    /// Record a finished request for a deployment
+    #[pyo3(signature = (deployment_id, latency_ms, success=true, cost=0.0))]
+    fn update_metrics(
+        &self,
+        deployment_id: &str,
+        latency_ms: f64,
+        success: bool,
+        cost: f64,
+    ) -> PyResult<()> {
+        if !latency_ms.is_finite() || !cost.is_finite() {
+            return Err(PyValueError::new_err(
+                "latency_ms and cost must be finite numbers",
+            ));
+        }
+        self.router
+            .update_metrics(deployment_id, latency_ms, success, cost);
+        Ok(())
+    }
+
+    /// Count a request that starts on a deployment
+    fn increment_active(&self, deployment_id: &str) {
+        self.router.increment_active(deployment_id);
+    }
+
+    /// Count a request that ended on a deployment
+    fn decrement_active(&self, deployment_id: &str) {
+        self.router.decrement_active(deployment_id);
+    }
+
+    /// Get the metrics of every deployment seen so far
+    fn get_metrics(&self, py: Python) -> PyResult<Py<PyAny>> {
+        convert_hashmap_to_pydict(py, self.router.get_metrics())
     }
 
     #[getter]
     fn strategy(&self) -> &str {
-        &self.strategy
+        self.router.strategy().name()
     }
 }
 

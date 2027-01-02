@@ -47,9 +47,9 @@ router = AdvancedRouter(strategy="simple_shuffle")
 
 # Define your deployments
 deployments = [
-    {"model_name": "gpt-4", "endpoint": "https://api.openai.com"},
-    {"model_name": "gpt-4", "endpoint": "https://api.azure.com"},
-    {"model_name": "gpt-3.5-turbo", "endpoint": "https://api.openai.com"},
+    {"model_name": "gpt-4", "endpoint": "https://api.openai.com", "model_info": {"id": "openai"}},
+    {"model_name": "gpt-4", "endpoint": "https://api.azure.com", "model_info": {"id": "azure"}},
+    {"model_name": "gpt-3.5-turbo", "endpoint": "https://api.openai.com", "model_info": {"id": "openai-35"}},
 ]
 
 # Get an available deployment
@@ -63,6 +63,12 @@ if deployment:
 ```
 
 ## Routing Strategies
+
+An unknown strategy name raises `ValueError`. Equally good deployments are picked from at random.
+
+Every strategy except `simple_shuffle` chooses from metrics that you report to the router (see
+[Reporting metrics](#reporting-metrics)). It finds them by `model_info.id`, so each matching
+deployment needs a string there; a missing one raises `ValueError`.
 
 ### Simple Shuffle (Default)
 
@@ -86,7 +92,8 @@ Best for: Balancing load across deployments
 
 ### Latency-Based
 
-Routes to the deployment with the lowest average latency:
+Routes to the deployment with the lowest average latency. A deployment without any finished
+request is tried first, and one whose requests all failed is used last:
 
 ```python
 router = AdvancedRouter(strategy="latency_based")
@@ -96,13 +103,39 @@ Best for: Minimizing response time
 
 ### Cost-Based
 
-Routes to the most cost-effective deployment:
+Routes to the deployment with the lowest average cost per request, with the same rule for new and
+failing deployments:
 
 ```python
 router = AdvancedRouter(strategy="cost_based")
 ```
 
 Best for: Minimizing API costs
+
+### Reporting Metrics
+
+The router doesn't send requests itself, so tell it when they start and end:
+
+```python
+import time
+
+deployment = router.get_available_deployment(deployments, "gpt-4")
+deployment_id = deployment["model_info"]["id"]
+
+router.increment_active(deployment_id)
+start = time.monotonic()
+success = False
+try:
+    response = call_model(deployment)  # your own request code
+    success = True
+finally:
+    router.decrement_active(deployment_id)
+    latency_ms = (time.monotonic() - start) * 1000
+    router.update_metrics(deployment_id, latency_ms, success=success, cost=0.002)
+```
+
+Latency and cost are moving averages in which a new request weighs 10%. Only successful requests
+count towards them, so a deployment that fails quickly doesn't look fast.
 
 ## API Reference
 
@@ -136,6 +169,24 @@ class AdvancedRouter:
         Returns:
             A deployment dict or None if no deployment available
         """
+
+    def update_metrics(
+        self,
+        deployment_id: str,
+        latency_ms: float,
+        success: bool = True,
+        cost: float = 0.0,
+    ) -> None:
+        """Record a finished request."""
+
+    def increment_active(self, deployment_id: str) -> None:
+        """Count a request that starts."""
+
+    def decrement_active(self, deployment_id: str) -> None:
+        """Count a request that ended."""
+
+    def get_metrics(self) -> Dict[str, Dict]:
+        """Get the metrics of every deployment seen so far."""
 
     @property
     def strategy(self) -> str:
@@ -228,17 +279,16 @@ def call_with_failover(messages, max_retries=3):
 
 ## Load Balancing Example
 
-Implement weighted load balancing:
+Send each request to the deployment with the fewest active ones:
 
 ```python
 from fast_litellm import AdvancedRouter
 
 router = AdvancedRouter(strategy="least_busy")
 
-# Deployments with different capacities
 deployments = [
-    {"model_name": "gpt-4", "capacity": 100, "endpoint": "primary"},
-    {"model_name": "gpt-4", "capacity": 50, "endpoint": "secondary"},
+    {"model_name": "gpt-4", "endpoint": "primary", "model_info": {"id": "primary"}},
+    {"model_name": "gpt-4", "endpoint": "secondary", "model_info": {"id": "secondary"}},
 ]
 
 def get_best_deployment():
@@ -256,19 +306,14 @@ The Rust implementation uses DashMap for thread-safe concurrent access:
 // Simplified implementation
 use dashmap::DashMap;
 
-struct Router {
+struct AdvancedRouter {
+    strategy: Strategy,
     metrics: DashMap<String, DeploymentMetrics>,
-    strategy: String,
 }
 
-impl Router {
-    fn get_deployment(&self, model: &str) -> Option<Deployment> {
-        match self.strategy.as_str() {
-            "least_busy" => self.get_least_busy(model),
-            "latency_based" => self.get_lowest_latency(model),
-            _ => self.get_random(model),
-        }
-    }
+impl AdvancedRouter {
+    // Index of the deployment with the lowest score, at random among equals
+    fn select(&self, deployment_ids: &[String]) -> Option<usize>;
 }
 ```
 

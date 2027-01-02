@@ -287,6 +287,16 @@ deployment = router.get_available_deployment(
 )
 ```
 
+An unknown strategy raises `ValueError`. `least_busy`, `latency_based` and `cost_based` need a
+`model_info.id` on each deployment and the metrics you report for it:
+
+```python
+router.increment_active("deployment-a")
+router.decrement_active("deployment-a")
+router.update_metrics("deployment-a", latency_ms=120.0, success=True, cost=0.002)
+router.get_metrics()
+```
+
 ## Standalone Functions
 
 These functions are available directly from `fast_litellm`:
