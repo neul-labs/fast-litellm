@@ -116,8 +116,27 @@ class AdvancedRouter:
 
         Args:
             strategy: One of "simple_shuffle", "least_busy",
-                     "latency_based", "cost_based"
+                     "latency_based", "cost_based". Raises ValueError for
+                     unknown strategies.
         """
+
+    def update_metrics(
+        self,
+        deployment_id: str,
+        latency_ms: float,
+        success: bool = True,
+        cost: float = 0.0,
+    ) -> None:
+        """Record latency, success, and cost metrics for a deployment ID."""
+
+    def increment_active(self, deployment_id: str) -> None:
+        """Increment the active request count for a deployment ID."""
+
+    def decrement_active(self, deployment_id: str) -> None:
+        """Decrement the active request count for a deployment ID."""
+
+    def get_metrics(self) -> Dict[str, Dict]:
+        """Return recorded per-deployment metrics keyed by deployment ID."""
 
     def get_available_deployment(
         self,
